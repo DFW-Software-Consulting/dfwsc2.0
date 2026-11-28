@@ -35,6 +35,7 @@ import {
   fakeConnectInvoicing as stripe,
   stripeApiError,
 } from "../helpers/fake-stripe-connect-invoicing";
+import { insertLegacyClient, insertLegacyGroup } from "../helpers/legacy-fee-rows";
 
 const sha = (v: string) => createHash("sha256").update(v).digest("hex");
 const HOUR = 60 * 60 * 1000;
@@ -46,11 +47,21 @@ describe("connected-account invoices API (/api/v1/invoices)", () => {
   const clientIds: string[] = [];
   const groupIds: string[] = [];
 
-  async function seedClient(over: Partial<typeof clients.$inferInsert> = {}): Promise<Seeded> {
+  /**
+   * `legacy` seeds a row the fee CHECKs (migration 0042) reject, such as both fee types set or a
+   * percent above 100, as production can still hold from before they were added NOT VALID.
+   */
+  async function seedClient(
+    over: Partial<typeof clients.$inferInsert> = {},
+    legacy = false
+  ): Promise<Seeded> {
     const id = randomUUID();
     const apiKey = `inv_key_${randomUUID().replace(/-/g, "")}`;
     const account = `acct_inv_${id.slice(0, 8)}`;
-    await db.insert(clients).values({
+    const insert = legacy
+      ? insertLegacyClient
+      : (v: typeof clients.$inferInsert) => db.insert(clients).values(v);
+    await insert({
       id,
       name: "Invoices Client",
       email: `inv-${id}@example.com`,
@@ -495,7 +506,7 @@ describe("connected-account invoices API (/api/v1/invoices)", () => {
     });
 
     it("uses the client percentage first, rounded", async () => {
-      const c = await seedClient({ processingFeePercent: "2.50", processingFeeCents: 999 });
+      const c = await seedClient({ processingFeePercent: "2.50", processingFeeCents: 999 }, true);
       const res = await post(c.apiKey, body(await seedCustomer(c)));
       expect(res.json()).toMatchObject({ feeAmountCents: 2500, totalCents: 102_500 });
       expect(stripe.callsTo("invoices.create")[0].params?.application_fee_amount).toBe(2500);
@@ -510,7 +521,7 @@ describe("connected-account invoices API (/api/v1/invoices)", () => {
     it("falls back to the group percentage, then the group cents", async () => {
       const make = async (over: Partial<typeof clientGroups.$inferInsert>) => {
         const id = `grp-${randomUUID().replace(/-/g, "").slice(0, 12)}`;
-        await db.insert(clientGroups).values({
+        const row = {
           id,
           name: "Fee Group",
           status: "active",
@@ -518,7 +529,10 @@ describe("connected-account invoices API (/api/v1/invoices)", () => {
           createdAt: new Date(),
           updatedAt: new Date(),
           ...over,
-        });
+        } as const;
+        // A group with both fee types set only exists as a legacy row (migration 0042 CHECKs).
+        if (over.processingFeePercent && over.processingFeeCents) await insertLegacyGroup(row);
+        else await db.insert(clientGroups).values(row);
         groupIds.push(id);
         return id;
       };
@@ -574,7 +588,7 @@ describe("connected-account invoices API (/api/v1/invoices)", () => {
     });
 
     it("answers 400 for an invalid configured percentage, before any Stripe call", async () => {
-      const c = await seedClient({ processingFeePercent: "150.00" });
+      const c = await seedClient({ processingFeePercent: "150.00" }, true);
       const res = await post(c.apiKey, body(await seedCustomer(c)));
       expect(res.statusCode).toBe(400);
       expect(stripe.calls).toHaveLength(0);
@@ -1024,47 +1038,48 @@ describe("connected-account invoices API (/api/v1/invoices)", () => {
       ["the fee item", "invoiceItems.create", 3, "invoice_created"],
       ["the final retrieve", "invoices.retrieve", 1, "invoice_created"],
     ];
-    it.each(
-      stepFailures
-    )("resumes after a Stripe failure at %s with no duplicate Stripe objects", async (_name, call, nth, _state) => {
-      const c = await seedClient();
-      const cust = await seedCustomer(c);
-      const two = body(cust, {
-        lines: [
-          { description: "Rent", unitAmountCents: 100_000 },
-          { description: "Parking", unitAmountCents: 2500, quantity: 2 },
-        ],
-      });
-      stripe.failNth(call, nth, stripeApiError(500));
-      const failed = await post(c.apiKey, two, "resume");
-      expect(failed.statusCode).toBe(502);
+    it.each(stepFailures)(
+      "resumes after a Stripe failure at %s with no duplicate Stripe objects",
+      async (_name, call, nth, _state) => {
+        const c = await seedClient();
+        const cust = await seedCustomer(c);
+        const two = body(cust, {
+          lines: [
+            { description: "Rent", unitAmountCents: 100_000 },
+            { description: "Parking", unitAmountCents: 2500, quantity: 2 },
+          ],
+        });
+        stripe.failNth(call, nth, stripeApiError(500));
+        const failed = await post(c.apiKey, two, "resume");
+        expect(failed.statusCode).toBe(502);
 
-      // The row is hidden from reads until complete, and its claim was given back.
-      const partial = await rowOf(c.id, "resume");
-      expect(partial.creationState).not.toBe("complete");
-      expect(partial.claimedAt).toBeNull();
-      expect((await get(c.apiKey, "/api/v1/invoices")).json().data).toEqual([]);
+        // The row is hidden from reads until complete, and its claim was given back.
+        const partial = await rowOf(c.id, "resume");
+        expect(partial.creationState).not.toBe("complete");
+        expect(partial.claimedAt).toBeNull();
+        expect((await get(c.apiKey, "/api/v1/invoices")).json().data).toEqual([]);
 
-      const retried = await post(c.apiKey, two, "resume");
-      expect(retried.statusCode).toBe(201);
-      expect(retried.json()).toMatchObject({ totalCents: 105_250, feeAmountCents: 250 });
-      expect(stripe.invoicesOn(c.account)).toHaveLength(1);
-      expect(stripe.itemsOn(c.account).map((i) => i.description)).toEqual([
-        "Rent",
-        "Parking",
-        "Processing Fee",
-      ]);
-      // Saved ids are never re-created: only the failed step is sent again.
-      if (call !== "invoices.create") {
-        expect(stripe.callsTo("invoices.create")).toHaveLength(1);
+        const retried = await post(c.apiKey, two, "resume");
+        expect(retried.statusCode).toBe(201);
+        expect(retried.json()).toMatchObject({ totalCents: 105_250, feeAmountCents: 250 });
+        expect(stripe.invoicesOn(c.account)).toHaveLength(1);
+        expect(stripe.itemsOn(c.account).map((i) => i.description)).toEqual([
+          "Rent",
+          "Parking",
+          "Processing Fee",
+        ]);
+        // Saved ids are never re-created: only the failed step is sent again.
+        if (call !== "invoices.create") {
+          expect(stripe.callsTo("invoices.create")).toHaveLength(1);
+        }
+        if (call === "invoiceItems.create") {
+          expect(stripe.callsTo("invoiceItems.create")).toHaveLength(3 + 1);
+        }
+        const done = await rowOf(c.id, "resume");
+        expect(done).toMatchObject({ creationState: "complete", claimedAt: null });
+        expect(done.lineItemIds).toHaveLength(2);
       }
-      if (call === "invoiceItems.create") {
-        expect(stripe.callsTo("invoiceItems.create")).toHaveLength(3 + 1);
-      }
-      const done = await rowOf(c.id, "resume");
-      expect(done).toMatchObject({ creationState: "complete", claimedAt: null });
-      expect(done.lineItemIds).toHaveLength(2);
-    });
+    );
 
     const lostResponses: Array<[string, string, number]> = [
       ["the invoice", "invoices.create", 1],
@@ -1072,35 +1087,36 @@ describe("connected-account invoices API (/api/v1/invoices)", () => {
       ["line 1", "invoiceItems.create", 2],
       ["the fee item", "invoiceItems.create", 3],
     ];
-    it.each(
-      lostResponses
-    )("resumes through key replay when Stripe made %s but the response was lost, with no duplicates", async (_name, call, nth) => {
-      const c = await seedClient();
-      const cust = await seedCustomer(c);
-      const two = body(cust, {
-        lines: [
-          { description: "Rent", unitAmountCents: 100_000 },
-          { description: "Parking", unitAmountCents: 2500, quantity: 2 },
-        ],
-      });
-      stripe.loseResponseNth(call, nth);
-      const failed = await post(c.apiKey, two, "lost");
-      expect(failed.statusCode).toBe(502);
-      // Stripe has the object even though we never saw it.
-      expect(
-        stripe.invoicesOn(c.account).length + stripe.itemsOn(c.account).length
-      ).toBeGreaterThan(0);
+    it.each(lostResponses)(
+      "resumes through key replay when Stripe made %s but the response was lost, with no duplicates",
+      async (_name, call, nth) => {
+        const c = await seedClient();
+        const cust = await seedCustomer(c);
+        const two = body(cust, {
+          lines: [
+            { description: "Rent", unitAmountCents: 100_000 },
+            { description: "Parking", unitAmountCents: 2500, quantity: 2 },
+          ],
+        });
+        stripe.loseResponseNth(call, nth);
+        const failed = await post(c.apiKey, two, "lost");
+        expect(failed.statusCode).toBe(502);
+        // Stripe has the object even though we never saw it.
+        expect(
+          stripe.invoicesOn(c.account).length + stripe.itemsOn(c.account).length
+        ).toBeGreaterThan(0);
 
-      const retried = await post(c.apiKey, two, "lost");
-      expect(retried.statusCode).toBe(201);
-      expect(retried.json()).toMatchObject({ totalCents: 105_250, feeAmountCents: 250 });
-      expect(stripe.invoicesOn(c.account)).toHaveLength(1);
-      expect(stripe.itemsOn(c.account).map((i) => i.description)).toEqual([
-        "Rent",
-        "Parking",
-        "Processing Fee",
-      ]);
-    });
+        const retried = await post(c.apiKey, two, "lost");
+        expect(retried.statusCode).toBe(201);
+        expect(retried.json()).toMatchObject({ totalCents: 105_250, feeAmountCents: 250 });
+        expect(stripe.invoicesOn(c.account)).toHaveLength(1);
+        expect(stripe.itemsOn(c.account).map((i) => i.description)).toEqual([
+          "Rent",
+          "Parking",
+          "Processing Fee",
+        ]);
+      }
+    );
 
     it("keeps answering an error while Stripe replays a stored 5xx for the key, then recovers once it expires", async () => {
       const c = await seedClient();

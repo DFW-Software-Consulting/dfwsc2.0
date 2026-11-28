@@ -27,7 +27,6 @@ This directory is the maintained documentation set for the DFWSC payment portal.
 - [STYLES.md](./STYLES.md) — design tokens, accessibility, responsive layout, motion, and component conventions.
 - [COOLIFY_DEPLOYMENT.md](./COOLIFY_DEPLOYMENT.md) — production resources, environment, deployment order, and diagnostics.
 - [BACKUP.md](./BACKUP.md) — scheduled dumps, remote copies, restore drills, and health checks.
-- [PAYPAL_TO_STRIPE_MIGRATION.md](./PAYPAL_TO_STRIPE_MIGRATION.md) — historical migration context; not a current operations guide.
 - [API_DOCS.md](../API_DOCS.md) — current route inventory and authentication matrix.
 - [CLIENT_INTEGRATION.md](../CLIENT_INTEGRATION.md) — integrator-facing payment and connected-account invoicing examples.
 
