@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "verification": {
+    "commands": [
+      "npm run lint",
+      "npm run build",
+      "make test"
+    ]
+  },
+  "review": {
+    "highRiskPaths": [
+      "**/auth/**",
+      "**/billing/**",
+      "**/payments/**",
+      "**/migrations/**"
+    ]
+  },
+  "safety": {
+    "requireVerificationBeforePush": true
+  }
+}
