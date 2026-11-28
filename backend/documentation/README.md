@@ -8,7 +8,9 @@ out of sync with the current routes.
 
 For accurate, maintained documentation, see:
 
-- [docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md) — system overview and entry point
+- [docs/README.md](../../docs/README.md) — documentation index and reading paths
+- [docs/DEVELOPMENT.md](../../docs/DEVELOPMENT.md) — setup, commands, and verification
+- [docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md) — system overview
 - [docs/BACKEND.md](../../docs/BACKEND.md) — API, logic, and auth
 - [docs/DATABASE.md](../../docs/DATABASE.md) — schema and migrations
 - [docs/STRIPE.md](../../docs/STRIPE.md) — Connect, webhooks, and payments
