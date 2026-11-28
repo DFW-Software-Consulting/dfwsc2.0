@@ -1,84 +1,32 @@
-# DFWSC Frontend
+# DFWSC frontend
 
-React + Vite application serving the DFW Software Consulting marketing website and Stripe payment portal client onboarding interface.
+React 18, React Router 7, Vite, and Tailwind CSS application for the DFWSC marketing site, admin dashboard, Stripe onboarding, and payment status flows.
 
-## What This Is
+## Documentation
 
-This frontend provides:
-- **Marketing Website**: Company homepage, pricing, team pages
-- **Client Onboarding**: Stripe Connect integration for new clients
-- **Admin Dashboard**: Client management and payment oversight
-- **Payment Processing**: Integration with Stripe for client payments
+- [Project documentation index](../docs/README.md)
+- [Development setup](../docs/DEVELOPMENT.md)
+- [Frontend architecture](../docs/FRONTEND.md)
+- [Styles and design system](../docs/STYLES.md)
+- [System architecture](../docs/ARCHITECTURE.md)
 
-## Tech Stack
+## Commands
 
-- **React 18** with React Router 6
-- **Vite** for build tooling and dev server
-- **TailwindCSS v4** for styling
-- **Vitest** for testing
+From the repository root:
 
-## Development
-
-### Local Development (Hot Reload)
-```bash
-npm install
-npm run dev
-```
-Runs on `http://localhost:5173` with API calls to `http://localhost:4242/api/v1`
-
-### Docker Development
-```bash
-# From project root
-docker compose -f docker-compose.dev.yml up
-```
-Runs on `http://localhost:5173` with API calls to the containerized backend
-
-## Testing
-
-```bash
-npm test
-```
-Tests use Vitest with core flow coverage in `src/__tests__/coreFlows.test.jsx`
-
-## Application Routes
-
-- `/` - Marketing homepage
-- `/pricing` - Service pricing information  
-- `/team` - Team member profiles
-- `/onboard` - Client onboarding and admin dashboard
-
-## Admin Dashboard
-
-Access the admin interface at `/onboard`:
-
-1. Click "Admin Login" 
-2. Sign in with your Nextcloud account (it must be in one of the `ADMIN_NEXTCLOUD_GROUPS`; accounts with two-factor login need a Nextcloud app password)
-3. Manage clients, create accounts, and initiate onboarding
-4. View payment reports and client status
-
-Admin features:
-- Client list with status management (active/inactive)
-- Create new client accounts
-- Send onboarding emails
-- Payment reporting
-
-## Environment Configuration
-
-Copy `.env.example` to `.env` and configure:
-
-```env
-# For local development
-VITE_API_URL=http://localhost:4242/api/v1
-
-# For Docker (nginx proxies /api to backend)
-VITE_API_URL=/api/v1
+```sh
+npm ci --prefix front
+npm run dev:frontend
+npm run build:frontend
+npm run test:front
 ```
 
-## Production Build
+The preferred complete environment is:
 
-The `Dockerfile` creates a production build:
-1. Builds React app with Vite
-2. Serves via nginx
-3. Proxies `/api/*` requests to backend container
+```sh
+make up-build
+```
 
-Built assets are served from nginx with API requests proxied to the backend service.
+Development frontend: <http://localhost:5173>
+
+The production build prerenders indexable public routes, writes private routes to an SPA shell, and verifies required output files. See [docs/FRONTEND.md](../docs/FRONTEND.md) for routing, hydration, SEO, and nginx behavior.

@@ -5,7 +5,7 @@ This document details the frontend implementation, state management, and UI patt
 ## 1. Tech Stack
 - **Framework**: React 18
 - **Build Tool**: Vite
-- **Routing**: React Router 6
+- **Routing**: React Router 7
 - **State & Data Fetching**: TanStack Query v5
 - **Styling**: TailwindCSS v4
 - **Motion**: `motion` (Framer Motion, `LazyMotion` + `m.*`), marketing pages only, via `components/motion/Reveal.jsx`
@@ -52,8 +52,8 @@ Visit context for that form lives in `front/src/utils/visitContext.js`, populate
 
 ## 5. Theme System
 The app supports light and dark modes via `ThemeContext`. It defaults to the system preference, persists the choice in `localStorage` once the visitor toggles it, and applies a `.light` or `.dark` class on `<html>`, which switches the CSS custom properties defined in `index.css`:
-- **Light**: warm off-white page (`#f7f7f0`), deep teal-ink text.
-- **Dark**: near-black teal page (`#0a1920`), off-white text.
+- **Light**: paper page (`#f8f7f3`), deep navy text (`#0f1e33`).
+- **Dark**: navy page (`#0b1322`), off-white text (`#eef2f8`).
 
 The prerendered HTML is theme-neutral, so `public/theme-init.js` (a blocking external script in `<head>`; the CSP forbids inline scripts) sets the class from `localStorage.theme`, falling back to `prefers-color-scheme`, before first paint. `ThemeProvider` applies the same rule (`readTheme`, tolerant of blocked storage). While hydrating it renders a "light" placeholder so the markup matches the prerender, does not touch the `<html>` class, then switches to the real theme in a transition. Keep `theme-init.js` and `readTheme` in step.
 

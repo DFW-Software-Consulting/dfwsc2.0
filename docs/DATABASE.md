@@ -3,7 +3,7 @@
 This document describes the data model, Drizzle ORM usage, and migration strategy for the DFWSC Payment Portal.
 
 ## 1. Overview
-The project uses **PostgreSQL 17** with **Drizzle ORM**. All schema definitions live in `backend/src/db/schema.ts`.
+The project uses **PostgreSQL 17** with **Drizzle ORM**. Core schema definitions live in `backend/src/db/schema.ts`; optional Cerebo tables are in `backend/src/cerebo/schema.ts` under the PostgreSQL `cerebo` schema. Generated migration history lives in `backend/drizzle/`.
 
 ## 2. Core Tables
 
@@ -22,7 +22,7 @@ The primary entity for each consulting client.
 - **Address**: `addressLine1`, `addressLine2`, `city`, `state`, `postalCode`, `country`.
 - **Billing**: `defaultPaymentTermsDays`.
 - **Stripe readiness**: `chargesEnabled`, `payoutsEnabled`, `detailsSubmitted` and `cardPaymentsStatus` (nullable text: Stripe's `capabilities.card_payments` value, `active`, `inactive`, `pending` or `unrequested` (stored when Stripe's account has no such capability); NULL = never synced, migration `0037`). Written together from the Stripe account by the `account.updated` webhook, the onboarding callback and lazy account creation. `achPaymentsStatus` is the same for `capabilities.us_bank_account_ach_payments` (same values, NULL = never synced, migration `0038`); it is written wherever the card status is written, the lazy NULL fill also fills it (only where NULL) and the onboarding resend refresh overwrites both. Nothing is gated on it yet. Invoice create, finalize and send require `cardPaymentsStatus = 'active'`; a NULL is read live once and stored, only if still NULL.
-- **Invoicing**: `invoicingEnabled` (boolean, NOT NULL, default false; per-client opt-in for connected-account invoicing, set only by admin `PATCH /clients/:id`, never by `X-Api-Key` routes). Unused until the invoicing routes land (migration `0035_connect_invoicing_schema`).
+- **Invoicing**: `invoicingEnabled` (boolean, NOT NULL, default false; per-client opt-in for connected-account invoicing, set only by admin `PATCH /clients/:id`, never by `X-Api-Key` routes). It gates the optional routes registered by `CONNECT_INVOICING=true`.
 - **Notes**: `notes` (free-form admin text).
 - **Timestamps**: `createdAt`, `updatedAt`.
 
@@ -42,13 +42,32 @@ Groups multiple clients to share fee and redirect URL configuration.
 Manages the lifecycle of a client's Stripe Connect onboarding session.
 
 - **Statuses**: `pending` → `in_progress` → `completed` (or `revoked` on resend).
-- **CSRF**: `state` field (32-byte hex) + `stateExpiresAt` (30-minute window) validated in `/connect/callback`.
+- **CSRF**: `state` field (32-byte hex) + `stateExpiresAt` (24-hour window) validated in `/connect/callback`.
 - **FK**: `clientId` → `clients.id` (cascade delete).
+
+### `api_key_regeneration_tokens`
+Single-use API-key recovery credentials.
+
+- **Statuses**: `pending`, `completed`, or `revoked`.
+- **Security**: `token` stores the token hash, not the plaintext link token.
+- **FK**: `clientId` → `clients.id` (cascade delete).
+- **Lifecycle**: recovery links expire after 15 minutes in application logic; consuming a token rotates the client's API key.
 
 ### `webhook_events`
 Idempotency table to de-duplicate Stripe webhook notifications.
 
-- **Fields**: `id`, `stripeEventId` (unique), `type`, `payload` (JSONB), `processedAt`, `createdAt`.
+- **Fields**: `id`, `stripeEventId` (unique), `type`, lease/attempt fields, `processedAt`, `createdAt`.
+- Both Stripe webhook endpoints share this table for claim, retry, and deduplication.
+
+### `payment_ledger`
+One row per Checkout payment created through the API.
+
+- **Identity**: unique Stripe Checkout session ID and unique (`clientId`, `idempotencyKey`).
+- **Ownership**: `clientId` FK → `clients.id` (cascade delete) and `connectedAccountId`.
+- **Amounts**: base, fee, total, refunded amount, and currency in minor units.
+- **Statuses**: `created`, `paid`, `expired`, `failed`, `refunded`, `disputed`, or `canceled`.
+- **Ordering**: `lastStripeEventCreatedAt` prevents older Stripe events from moving state backward.
+- **Stripe references**: Checkout Session and PaymentIntent IDs; no card data is stored.
 
 ### `admins`
 **Legacy: no longer read or written.** Admin login is checked against Nextcloud, and a later migration drops this table. It used to hold the dashboard's own admin accounts.
@@ -149,6 +168,17 @@ One row per accepted `POST /invoices/:id/send` Idempotency-Key (migration `0036_
 - `connect_invoice_sends_client_idx` — (`client_id`), backs the `clients` cascade (`client_id` is an FK but is not used in any query)
 - `connect_invoice_sends_state_check` — CHECK `state IN ('pending', 'sent', 'failed')`
 
+### Cerebo schema
+
+These tables are always migrated but their API is registered only with `CEREBO_ENABLED=true`:
+
+- **`cerebo.projects`**: project name, lifecycle status, optional dates, and owning client.
+- **`cerebo.milestones`**: project milestones, ordering, visibility, due/completion dates, and optional Stripe invoice reference.
+- **`cerebo.resource_links`**: links from a client or project to Deck, WebDAV, Talk, Collectives, CardDAV, or CalDAV resources.
+- **`cerebo.audit_events`**: append-only admin/system write audit records, written in the same transaction as the change.
+
+Composite foreign keys keep milestones and project-level links within the same client. Deleting a project cascades its milestones and project links; clients are archived instead of deleted.
+
 ## 3. Tooling & Migrations
 - **Schema Changes**: Edit `backend/src/db/schema.ts`.
 - **Generate**: `npm run db:generate` — creates SQL migration files in `backend/drizzle/`.
@@ -159,4 +189,4 @@ One row per accepted `POST /invoices/:id/send` Idempotency-Key (migration `0036_
 Always create migrations with `npx drizzle-kit generate` (or `npx drizzle-kit generate --custom` for hand-written/data-only SQL) so file numbering, `meta/_journal.json`, and `meta/*_snapshot.json` stay tool-managed. Never hand-number a migration file and never hand-edit `_journal.json` — review every generated diff line-by-line before committing. `backend/drizzle/` is applied-in-production history: existing files, tags, and journal entries must never be renamed or renumbered after the fact. The tree carries a few grandfathered anomalies predating this policy (duplicate `0019_*` prefixes, a skipped `0021` prefix, and some historical migrations missing a `meta/*_snapshot.json`); these are enumerated and guarded against further drift by `backend/src/__tests__/lib/migration-journal.test.ts`.
 
 ## 4. Idempotency Strategy
-Stripe webhook handling is guarded by the `webhook_events` table. Payment creation uses `Idempotency-Key` headers (required for API key calls).
+Stripe webhook handling is guarded by the `webhook_events` table. Payment creation uses `Idempotency-Key` headers for both API-key and admin calls.

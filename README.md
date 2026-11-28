@@ -1,307 +1,125 @@
-# DFW Software Consulting - Full Stack Payment Portal
+# DFWSC Payment Portal
 
-Monorepo with a React frontend and a Fastify API for Stripe payments and onboarding.
+Full-stack DFW Software Consulting website and payment platform. The repository combines a React frontend with a Fastify API for Stripe Connect onboarding, Checkout payments, connected-account invoicing, admin operations, and optional Nextcloud workflows.
 
-## 📁 Project Structure
+## Start here
 
-```
-dfwsc2.0/
-├── front/                    # React frontend (marketing + onboarding)
-│   ├── src/
-│   │   ├── pages/           # React pages (Home, Pricing, Team, OnboardClient, etc.)
-│   │   ├── components/      # Reusable React components
-│   │   └── assets/          # Images, icons, etc.
-│   ├── vite.config.js
-│   ├── Dockerfile           # Builds React and serves via nginx
-│   └── nginx.conf           # Proxies /api to the backend
-│
-├── backend/                  # Fastify API server
-│   ├── src/
-│   │   ├── routes/          # API routes (/api/v1/*)
-│   │   ├── lib/             # Utilities (Stripe, mailer, auth, etc.)
-│   │   └── db/              # Database schema & client
-│   ├── package.json
-│   └── Dockerfile           # API-only Docker image
-│
-├── docker-compose.base.yml   # Base services config (extended by dev/prod)
-├── package.json              # Root monorepo scripts
-└── .gitignore                # Ignore node_modules, build outputs, etc.
+- [Documentation index](./docs/README.md)
+- [Development setup](./docs/DEVELOPMENT.md)
+- [Architecture](./docs/ARCHITECTURE.md)
+- [API route reference](./API_DOCS.md)
+- [Client integration guide](./CLIENT_INTEGRATION.md)
+- [Production deployment](./docs/COOLIFY_DEPLOYMENT.md)
+
+## Repository layout
+
+```text
+.
+├── backend/                 Fastify API, Drizzle schema, migrations, and tests
+├── front/                   React app, Vite build, prerendering, and nginx config
+├── backup/                  Scheduled PostgreSQL backup and restore image
+├── docs/                    Maintained engineering and operations documentation
+├── docker-compose.base.yml  Shared development services
+├── docker-compose.dev.yml   Hot-reload development overrides
+├── docker-compose.prod.yml  Production API, migrator, Redis, and backup services
+└── Makefile                 Primary local task runner
 ```
 
-## 🚀 Tech Stack
+## Stack
 
-### Frontend
-- **React 18** - UI framework
-- **Vite** - Build tool & dev server
-- **React Router 6** - Client-side routing
-- **TanStack Query v5** - Server state management & data fetching
-- **TailwindCSS v4** - Utility-first CSS
-
-### Backend
-- **Node.js 22** - Runtime
-- **Fastify 5** - Web framework
-- **TypeScript** - Type safety
-- **PostgreSQL 17** - Database
-- **Drizzle ORM** - Type-safe database toolkit
-- **Stripe API** - Payment processing (Connect)
-- **Nodemailer** - Email delivery
-
-## 🛠️ Development
-
-### Prerequisites
 - Node.js 22+
-- PostgreSQL 17
-- npm or yarn
+- React 18, React Router 7, TanStack Query 5
+- Vite 8 and Tailwind CSS 4
+- Fastify 5 and TypeScript
+- PostgreSQL 17 with Drizzle ORM
+- Redis 7
+- Stripe Connect and Checkout
+- Nextcloud OCS, Forms, Tables, CardDAV, WebDAV, Teams, and Collectives integrations
+- Docker Compose for development
+- Nginx and Coolify for production
 
-### Setup
+## Quick start
 
-1. **Install dependencies:**
-   ```bash
-   npm run install:all
-   ```
+Requirements: Node.js `>=22.12.0`, npm, Docker, and Docker Compose.
 
-2. **Configure environment:**
-   ```bash
-   # Backend configuration
-   cp .env.example .env
-   # Edit .env with your Stripe keys, database URL, SMTP settings
-   ```
-
-3. **Run database migrations:**
-   ```bash
-   npm run db:migrate
-   ```
-
-### Development Options
-
-#### Option 1: Hot Reload (Recommended for development)
-Run frontend and backend separately with hot reload:
-
-```bash
-# Terminal 1 - Backend API (port 4242)
-npm run dev:backend
-
-# Terminal 2 - Frontend dev server (port 5173)
-npm run dev:frontend
-```
-
-- **Frontend:** http://localhost:5173 (with hot reload)
-- **Backend:** http://localhost:4242
-- Frontend makes API calls to backend at http://localhost:4242/api/v1/*
-
-If you run the frontend via `docker-compose.dev.yml`, it is served on `http://localhost:5173`.
-
-#### Option 2: Docker Dev Stack (Full stack in containers)
-```bash
-docker compose -f docker-compose.dev.yml up --build
-```
-
-- **Web UI:** http://localhost:5173
-- **API:** http://localhost:4242
-- **Mailhog:** http://localhost:8025
-- **Stripe CLI:** forwards webhooks to `/api/v1/webhooks/stripe`
-- **Loki:** http://localhost:3100 (Promtail ships Docker container logs to Loki)
-
-The Fastify backend uses pino's structured JSON logs by default; Promtail forwards those container logs without changing application logging.
-
-### Building for Production
-
-```bash
-# Build both frontend and backend
-npm run build
-
-# Start production server
-npm start
-```
-
-## 🐳 Docker Deployment
-
-### Compose (Recommended)
-```bash
-make down
+```sh
+cp .env.example .env
+npm ci
+npm ci --prefix backend
+npm ci --prefix front
 make up-build
 ```
 
-`make up-build` starts the DEV stack (base + dev compose):
-- **Web UI:** http://localhost:5173
-- **API:** http://localhost:4242
-- **Mailhog:** http://localhost:8025
+Fill `.env` with test or local credentials before starting. Never commit it.
 
-The production stack (`make prod` → `docker-compose.prod.yml`) runs ONLY the `migrator` and `api` services — there is no bundled web container. The frontend is built and served separately (e.g. its own nginx container on Coolify).
+Local services:
 
-### Container Healthchecks & Logs
-- **Healthchecks**: `GET /api/v1/health` for the API; verify container status with `docker compose ps`.
-- **Logs**: `docker compose logs -f api` (backend) and `docker compose logs -f web` (frontend/nginx).
+- Frontend: <http://localhost:5173>
+- API health: <http://localhost:4242/api/v1/health>
+- Mailhog: <http://localhost:8025>
+- Loki: <http://localhost:3100>
 
-## 📡 API Routes
+If Mailhog's ports are in use, set `MAILHOG_SMTP_PORT` and `MAILHOG_UI_PORT` in `.env`. See [docs/DEVELOPMENT.md](./docs/DEVELOPMENT.md) for the complete setup and troubleshooting guide.
 
-Most API routes are prefixed with `/api/v1` (the runtime config script `/app-config.js` is the one exception, served at the root):
+## Common commands
 
-| Method | Path | Description | Auth |
-|--------|------|-------------|------|
-| GET | `/app-config.js` | Runtime API base URL script (served at root, no `/api/v1` prefix) | Public |
-| GET | `/api/v1/health` | Health check (verifies DB connectivity) | Public |
-| POST | `/api/v1/auth/login` | Admin login: Nextcloud credentials checked, returns JWT token | Public |
-| GET | `/api/v1/clients` | List clients (requires `workspace` query) | Admin (JWT) |
-| GET | `/api/v1/clients/:id` | Get a single client | Admin (JWT) |
-| PATCH | `/api/v1/clients/:id` | Update client config | Admin (JWT) |
-| POST | `/api/v1/accounts` | Create client + onboarding token (no email) | Admin (JWT) |
-| POST | `/api/v1/onboard-client/initiate` | Create client and email onboarding link | Admin (JWT) |
-| POST | `/api/v1/onboard-client/resend` | Resend onboarding email | Admin (JWT) |
-| GET | `/api/v1/onboard-client` | Get Stripe onboarding link (JSON) by token | Public |
-| GET | `/api/v1/connect/refresh` | Refresh Stripe account link (redirect) | Public |
-| GET | `/api/v1/connect/callback` | Stripe Connect return callback | Public |
-| POST | `/api/v1/payments/create` | Create a Stripe Checkout payment; returns `{ url, sessionId }` | Client (API key) or Admin (JWT) |
-| GET | `/api/v1/payments/session/:sessionId` | Confirm a payment by Checkout session ID (status + amounts) | Public (30/min per IP), or API key (600/min per client) |
-| GET | `/api/v1/reports/payments` | List payments | Admin (JWT) |
-| GET | `/api/v1/groups` | List client groups | Admin (JWT) |
-| POST | `/api/v1/groups` | Create client group | Admin (JWT) |
-| PATCH | `/api/v1/groups/:id` | Update group config | Admin (JWT) |
-| GET | `/api/v1/products` | List Stripe products | Admin (JWT) |
-| POST | `/api/v1/products` | Create Stripe product + price | Admin (JWT) |
-| GET | `/api/v1/tax-rates` | List active Stripe tax rates | Admin (JWT) |
-| GET | `/api/v1/settings` | Fetch global settings | Admin (JWT) |
-| PATCH | `/api/v1/settings/:key` | Update a global setting | Admin (JWT) |
-| GET | `/api/v1/metrics` | Prometheus metrics (requires METRICS_TOKEN; 404 if unset) | Token |
-| POST | `/api/v1/webhooks/stripe` | Stripe webhooks | Stripe signature |
-
-## 🌐 Frontend Routes
-
-React Router handles these client-side routes:
-
-- `/` - Home page
-- `/pricing` - Pricing page
-- `/team` - Team page
-- `/onboard#token=<token>` - Client Stripe onboarding
-
-## 🔐 Environment Variables
-
-### Backend (.env)
-
-```env
-# Stripe
-STRIPE_SECRET_KEY=sk_...
-STRIPE_WEBHOOK_SECRET=whsec_...
-
-# Server
-PORT=4242
-# For local dev: http://localhost:5173 (npm)
-# For Docker dev (docker-compose): http://localhost:5173
-FRONTEND_ORIGIN=http://localhost:5173
-API_BASE_URL=http://localhost:4242
-
-# Database
-DATABASE_URL=postgresql://user:pass@localhost:5432/stripe_portal
-
-# Email (SMTP)
-SMTP_HOST=smtp.gmail.com
-SMTP_PORT=587
-SMTP_USER=your-email@gmail.com
-SMTP_PASS=your-app-password
-
-# Admin Authentication (JWT)
-JWT_SECRET=your_jwt_secret_minimum_32_characters_long
-JWT_EXPIRY=1h
-
-# Admin login is checked against Nextcloud (set NEXTCLOUD_BASE_URL, NEXTCLOUD_USERNAME, NEXTCLOUD_APP_PASSWORD)
-ADMIN_NEXTCLOUD_GROUPS=dfwsc-admins,managers
-
-# Payment Config
-DEFAULT_PROCESS_FEE_CENTS=100
-
+```sh
+make help
+make up
+make ps
+make logs
+make test
+make down
 ```
 
-**Admin Authentication:** Admin login is checked against Nextcloud. `POST /api/v1/auth/login` takes a Nextcloud username and password, verifies them with the Nextcloud OCS API, and issues a JWT when the account belongs to one of the groups in `ADMIN_NEXTCLOUD_GROUPS` (default `dfwsc-admins,managers`). There are no local admin accounts. Before deploying: create those groups and add members, and set `NEXTCLOUD_BASE_URL`, `NEXTCLOUD_USERNAME` and `NEXTCLOUD_APP_PASSWORD` (the service account must be a Nextcloud admin). Accounts with two-factor login must sign in with a Nextcloud app password. There is no local fallback: if Nextcloud is down, admin login answers 503 (payments are unaffected). Logins are rate limited per IP and per username because Nextcloud throttles failures by source IP. See `docs/BACKEND.md` (Admin login) and `docs/COOLIFY_DEPLOYMENT.md`.
+Verification:
 
-### Frontend (.env)
-
-```env
-# In docker, nginx proxies /api to the API container
-VITE_API_URL=/api/v1
-
-# For local dev without nginx, use:
-# VITE_API_URL=http://localhost:4242/api/v1
+```sh
+npm run lint
+npm run build
+make test
 ```
 
-## 📦 NPM Scripts
+`make down-v` deletes development volumes, including the local PostgreSQL data.
 
-### Root (Monorepo)
-- `npm run dev` - Start backend
-- `npm run dev:frontend` - Start frontend dev server
-- `npm run dev:backend` - Start backend dev server
-- `npm run build` - Build frontend + backend
-- `npm run build:frontend` - Build React static assets (output: front/build-dist)
-- `npm run build:backend` - Compile TypeScript backend
-- `npm run start` - Start production server
-- `npm run install:all` - Install all dependencies
-- `npm run test` - Run backend tests
-- `npm run db:generate` - Generate database migrations
-- `npm run db:migrate` - Run database migrations
+## Runtime boundaries
 
-### Frontend (front/)
-- `npm run dev` - Vite dev server
-- `npm run build` - Build static assets
-- `npm run preview` - Preview production build
+### Frontend
 
-### Backend (backend/)
-- `npm run dev` - Start with nodemon
-- `npm run start` - Start production server
-- `npm run build:server` - Compile TypeScript
-- `npm run test` - Run Vitest tests
-- `npm run db:generate` - Generate migrations
-- `npm run db:migrate` - Apply migrations
+The frontend serves the public marketing site, admin dashboard, onboarding pages, payment status pages, and API-key recovery flows. Production builds prerender public pages and serve private application routes as a no-index SPA.
 
-## 🧪 Testing
+### Backend
 
-```bash
-# Run backend tests
-npm run test
+The API is rooted at `/api/v1` except for `/app-config.js`. It provides:
 
-# Run with UI
-cd backend && npm run test:ui
-```
+- Nextcloud-backed admin login and JWT authorization
+- API-key authentication for client integrations
+- Stripe Express account provisioning and onboarding
+- Stripe Checkout payments and payment-ledger status
+- Optional connected-account customer and invoice APIs
+- Stripe and Nextcloud webhook handlers
+- Optional Nextcloud sales, onboarding, billing, mirror, and Cerebo workflows
 
-## 📚 Documentation
+See [API_DOCS.md](./API_DOCS.md) for the route inventory and [docs/BACKEND.md](./docs/BACKEND.md) for behavior.
 
-Detailed documentation lives in `docs/`:
+### Production
 
-| File | What it covers |
-|------|----------------|
-| [ARCHITECTURE.md](./docs/ARCHITECTURE.md) | System overview, tech stack, data model |
-| [BACKEND.md](./docs/BACKEND.md) | API routes, auth, background jobs |
-| [FRONTEND.md](./docs/FRONTEND.md) | React, state, and routing |
-| [DATABASE.md](./docs/DATABASE.md) | Schema, Drizzle, migrations |
-| [STRIPE.md](./docs/STRIPE.md) | Stripe Connect, webhooks, payment flows |
-| [STYLES.md](./docs/STYLES.md) | Tailwind v4, UI patterns |
+Production uses separate frontend and backend resources:
 
-## 🧯 Troubleshooting
+- Backend Compose resource: migrator, API, Redis, and backup containers
+- External or Coolify-managed PostgreSQL
+- Separate frontend Nginx application
 
-- **CORS errors**: ensure `FRONTEND_ORIGIN` matches the UI origin (local vs Docker).
-- **Database connection failures**: verify `DATABASE_URL` and container health (`docker compose logs -f db`).
-- **Stripe webhook signature errors**: update `STRIPE_WEBHOOK_SECRET` to match the Stripe CLI or dashboard endpoint.
-- **Onboarding redirect mismatch**: set `API_BASE_URL` when running behind a reverse proxy.
+See [docs/COOLIFY_DEPLOYMENT.md](./docs/COOLIFY_DEPLOYMENT.md) and [docs/BACKUP.md](./docs/BACKUP.md).
 
-## 🔄 Migration Notes
+## Security
 
-This project was recently restructured from separate frontend/backend repos:
+- Never commit `.env`, API keys, signing secrets, app passwords, database credentials, or JWT secrets.
+- Use Stripe test mode for local development.
+- Admin login requires Nextcloud and membership in an allowed group.
+- Client routes use `X-Api-Key`; payment writes also require `Idempotency-Key`.
+- Do not run production migrations, restores, or deployments from local setup commands.
 
-**Before:**
-- `dfwsc2.0/front` - Deployed to Netlify
-- `stripe_payment_portal` - Separate backend
-
-**After:**
-- `dfwsc2.0/front` - React frontend (built and served by nginx, deployed as a container on Coolify)
-- `dfwsc2.0/backend` - Fastify backend (API only)
-
-**Benefits:**
-- ✅ Frontend and API deploy independently
-- ✅ Easy to move API or UI to different hosts later
-- ✅ Clean separation of concerns
-
-## 📝 License
+## License
 
 ISC
-
-## 👥 Author
-
-DFW Software Consulting - Jeremy Ashley

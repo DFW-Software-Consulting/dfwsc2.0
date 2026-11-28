@@ -95,13 +95,13 @@ A "failure" is defined per breaker. Errors that mean the caller's input was wron
 - Breaker state (open/half-open/closed, plus fire/failure/success counts) is exposed via `GET /metrics` (bearer-token protected; the endpoint is disabled and returns 404 if `METRICS_TOKEN` is unset).
 
 ## 7. API Route Map
-All routes are prefixed with `/api/v1`.
+Application routes are prefixed with `/api/v1`, except the public runtime script at `/app-config.js`. The optional Swagger UI is served at `/docs`.
 
 ### Public Routes
 | Method | Path | Description |
 |--------|------|-------------|
 | GET | `/health` | Health check |
-| GET | `/app-config.js` | Public runtime config script (sets window API base URL from API_BASE_URL) |
+| GET | `/app-config.js` | Public runtime config script (root path, not under `/api/v1`; sets the API base URL from `API_BASE_URL`) |
 
 ### Authentication
 | Method | Path | Description | Auth |
@@ -114,6 +114,7 @@ All routes are prefixed with `/api/v1`.
 | GET | `/clients` | List clients (`?workspace=client_portal`) | Admin JWT |
 | GET | `/clients/:id` | Get single client | Admin JWT |
 | PATCH | `/clients/:id` | Update client fields. `invoicingEnabled` (boolean; a non-boolean is `400`) is the per-client opt-in for connected-account invoicing, admin-only, returned in the response and in the `GET /clients` list; gates the connected-account invoicing routes below | Admin JWT |
+| DELETE | `/clients/:id` | Archive a client | Admin JWT |
 
 ### Groups
 | Method | Path | Description | Auth |
@@ -121,6 +122,7 @@ All routes are prefixed with `/api/v1`.
 | GET | `/groups` | List groups (`?workspace=client_portal`) | Admin JWT |
 | POST | `/groups` | Create group | Admin JWT |
 | PATCH | `/groups/:id` | Update group | Admin JWT |
+| DELETE | `/groups/:id` | Delete group | Admin JWT |
 
 ### Onboarding & Connect
 | Method | Path | Description | Auth |
@@ -128,7 +130,7 @@ All routes are prefixed with `/api/v1`.
 | POST | `/accounts` | Create Stripe Express account + client + onboarding token (no email) | Admin JWT |
 | POST | `/onboard-client/initiate` | Create Stripe Express account + client + onboarding/retrieval tokens + send email | Admin JWT |
 | POST | `/onboard-client/resend` | Revoke old tokens + send a newly issued link (502 and new-token revocation if delivery fails) | Admin JWT |
-| GET | `/onboard-client` | Get Stripe Account Link URL | Public (token) |
+| POST | `/onboard-client` | Exchange an onboarding token for a Stripe Account Link URL | Public (token in body) |
 | GET | `/connect/callback` | Stripe Connect callback | Public |
 | GET | `/connect/refresh` | Refresh expired account link | Public |
 
@@ -140,6 +142,13 @@ The two client-creation routes call Stripe before their atomic database write, w
 | POST | `/payments/create` | Create Checkout Session | API Key or Admin JWT + Idempotency-Key |
 | GET | `/payments/session/:sessionId` | Get checkout session result from ledger (how integrators confirm payment; 30 req/min per IP, or 600 req/min per client with `X-Api-Key`) | Public, or API key |
 | GET | `/reports/payments` | List Stripe PaymentIntents by client or group | Admin JWT |
+
+### Client-facing Connect
+| Method | Path | Description | Auth |
+|--------|------|-------------|------|
+| POST | `/connect/onboarding-link` | Create or refresh the client's own onboarding link | API key |
+| GET | `/connect/account` | Read the client's own connected-account readiness | API key |
+| POST | `/connect/dashboard-link` | Create a Stripe Express dashboard login link | API key |
 
 ### Connected-account invoicing: customers
 Registered only when `CONNECT_INVOICING` is exactly `true` (otherwise these paths are `404`). Implementation: `routes/connect-invoicing.ts`. No `/customers` route existed before, so the plain `/api/v1/customers` prefix is used.
@@ -195,7 +204,9 @@ Write limits: `POST /invoices` takes one token from the write bucket (keyed `str
 | POST | `/products` | Create Stripe product on connected account (requires `clientId`) | Admin JWT |
 | GET | `/tax-rates?clientId=...` | List Stripe tax rates on connected account | Admin JWT |
 | GET | `/settings` | Get system settings | Admin JWT |
+| PATCH | `/settings/:key` | Update an allowlisted system setting | Admin JWT |
 | POST | `/webhooks/stripe` | Stripe webhook handler (updates payment ledger) | Stripe Signature |
+| POST | `/webhooks/stripe-billing` | Platform-account billing webhook; 404 when its secret is unset | Stripe Signature |
 
 ### API Key Management
 | Method | Path | Description | Auth |
