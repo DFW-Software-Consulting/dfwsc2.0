@@ -23,7 +23,7 @@ describe("Auth Rate Limit Integration", () => {
     ensureBaseEnv();
     for (const key of ["NEXTCLOUD_BASE_URL", "NEXTCLOUD_USERNAME", "NEXTCLOUD_APP_PASSWORD"]) {
       saved[key] = process.env[key];
-      delete process.env[key];
+      process.env[key] = "";
     }
     hitBuckets.clear();
     app = await buildServer();
