@@ -141,7 +141,7 @@ services:
   # ignores custom network aliases, so only the service name is reliable.
   # Backend network only; do not add it to `coolify`.
   dfwsc-redis:
-    image: redis:7-alpine
+    image: redis:8-alpine
     restart: unless-stopped
     networks:
       - backend
