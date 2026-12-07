@@ -238,8 +238,12 @@ export function resetContactStripeSyncStateForTests() {
   authBackoff.until = 0;
 }
 
-const notResetSince = (cycleStart: Date) =>
-  sql`(${contactStripeSyncCards.baselineResetAt} is null or ${contactStripeSyncCards.baselineResetAt} <= ${cycleStart})`;
+// The cycle start is the database's own timestamp as text, at full microsecond precision. A JS
+// Date holds milliseconds only, which would order a reset inside the same millisecond wrongly.
+type CycleStart = string;
+
+const notResetSince = (cycleStart: CycleStart) =>
+  sql`(${contactStripeSyncCards.baselineResetAt} is null or ${contactStripeSyncCards.baselineResetAt} <= ${cycleStart}::timestamptz)`;
 
 /**
  * Forgets a card's recorded state so its next sighting is a baseline, not an edit. For writes
@@ -303,7 +307,7 @@ export async function runContactStripeSyncCycle(options: {
       if (!lock.rows[0]?.ok) return result("busy");
       try {
         // Database clock, taken before any read: see resetCardBaseline / notResetSince.
-        const started = await client.query<{ now: Date }>("SELECT now() AS now");
+        const started = await client.query<{ now: string }>("SELECT now()::text AS now");
         outcome = await syncOnce(config.settings, logger, started.rows[0].now);
       } finally {
         try {
@@ -353,7 +357,7 @@ export async function runContactStripeSyncCycle(options: {
 async function syncOnce(
   settings: ContactStripeSyncSettings,
   logger: Logger,
-  cycleStart: Date
+  cycleStart: CycleStart
 ): Promise<ContactStripeSyncResult> {
   const { nextcloud: nc, addressbook } = settings;
   const links = await loadLinks();
@@ -545,7 +549,7 @@ async function saveState(
   link: Link,
   card: StoredCard,
   extra: Partial<typeof contactStripeSyncCards.$inferInsert>,
-  cycleStart: Date
+  cycleStart: CycleStart
 ) {
   const values = {
     contactUid: link.contactUid,
@@ -579,7 +583,7 @@ async function pushCandidates(
   logger: Logger,
   outcome: ContactStripeSyncResult,
   intervalMs: number,
-  cycleStart: Date
+  cycleStart: CycleStart
 ): Promise<boolean> {
   const byCustomer = new Map<string, Candidate[]>();
   for (const c of candidates) {
@@ -602,15 +606,14 @@ async function pushCandidates(
       const [current] = await db
         .select({
           baselineAt: contactStripeSyncCards.baselineAt,
-          baselineResetAt: contactStripeSyncCards.baselineResetAt,
+          // Decided in SQL, at the cycle start's full precision (see CycleStart).
+          resetAfterStart: sql<
+            boolean | null
+          >`${contactStripeSyncCards.baselineResetAt} > ${cycleStart}::timestamptz`,
         })
         .from(contactStripeSyncCards)
         .where(eq(contactStripeSyncCards.contactUid, c.link.contactUid));
-      if (
-        !current ||
-        current.baselineAt === null ||
-        (current.baselineResetAt !== null && current.baselineResetAt > cycleStart)
-      ) {
+      if (!current || current.baselineAt === null || current.resetAfterStart === true) {
         logger.info(
           { contactUid: c.link.contactUid, stripeCustomerId: customerId },
           "Contact card was reset by onboarding; not pushed, it will be baselined."
@@ -678,7 +681,7 @@ async function pushCandidates(
 }
 
 /** Notes a retryable failure without moving the recorded ETag, so the card is retried. */
-async function saveErrorOnly(c: Candidate, code: string, cycleStart: Date) {
+async function saveErrorOnly(c: Candidate, code: string, cycleStart: CycleStart) {
   await db
     .update(contactStripeSyncCards)
     .set({ lastError: code })

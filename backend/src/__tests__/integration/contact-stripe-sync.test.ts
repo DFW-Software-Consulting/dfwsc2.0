@@ -1024,6 +1024,94 @@ describe("an onboarding write racing a sync cycle", () => {
   });
 });
 
+describe("a reset against the cycle start, below the millisecond", () => {
+  // The cycle's start is held at the database's microsecond precision. A reset a few
+  // microseconds either side of it must be ordered correctly even inside one millisecond.
+  const START = "2026-01-01 00:00:00.000900+00";
+
+  /** Runs one cycle whose `SELECT now()` yields START, through the real driver. */
+  async function cycleStartingAt() {
+    const realConnect = pool.connect.bind(pool) as unknown as () => Promise<PoolClient>;
+    vi.spyOn(pool, "connect").mockImplementationOnce((async () => {
+      const client = await realConnect();
+      const original = client.query;
+      const query = client.query.bind(client) as (...a: unknown[]) => Promise<unknown>;
+      client.query = ((text: unknown, ...rest: unknown[]) =>
+        typeof text === "string" && text.startsWith("SELECT now()")
+          ? query(text.replace("now()", `'${START}'::timestamptz`), ...rest)
+          : query(text, ...rest)) as never;
+      // The pool reuses this connection: give it back unpatched so later cycles read the real clock.
+      const release = client.release.bind(client) as (err?: boolean | Error) => void;
+      client.release = ((err?: boolean | Error) => {
+        client.query = original;
+        release(err);
+      }) as never;
+      return client;
+    }) as never);
+    return cycle();
+  }
+
+  /** A card that is waiting for a baseline, reset at the given time (the shape of resetCardBaseline). */
+  async function resetAt(resetAtText: string) {
+    await link(5, "CP-003", "cus_dash");
+    putCard(UID_A, BASE);
+    expect(await cycle()).toMatchObject({ status: "ok", baselined: 1, pushed: 0 });
+    await pool.query(
+      `update contact_stripe_sync_cards
+         set baseline_at = null, etag = null, last_hash = null, field_hashes = null,
+             baseline_reset_at = $1::timestamptz
+       where contact_uid = $2`,
+      [resetAtText, UID_A]
+    );
+  }
+
+  /** A baselined card with an edit waiting, whose reset time is set to the given time. */
+  async function editedWithResetAt(resetAtText: string) {
+    await baselined();
+    putCard(UID_A, withBase(["EMAIL", "EMAIL;TYPE=WORK:new@zephyrine.example"]));
+    await pool.query(
+      "update contact_stripe_sync_cards set baseline_reset_at = $1::timestamptz where contact_uid = $2",
+      [resetAtText, UID_A]
+    );
+  }
+
+  it("writes the baseline when the reset finished before the cycle started, in the same millisecond", async () => {
+    await resetAt("2026-01-01 00:00:00.000500+00");
+    expect(await cycleStartingAt()).toMatchObject({ status: "ok", pushed: 0 });
+    expect((await stateOf(UID_A)).baselineAt).toBeInstanceOf(Date);
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  // Regression guard: this case already held with a millisecond cycle start.
+  // It fails if the reset side is ever truncated to milliseconds instead,
+  // which would let a reset that landed mid-cycle through.
+  it("does not write the baseline when the reset landed after the cycle started, in the same millisecond", async () => {
+    await resetAt("2026-01-01 00:00:00.000950+00");
+    expect(await cycleStartingAt()).toMatchObject({ status: "ok", pushed: 0 });
+    expect((await stateOf(UID_A)).baselineAt).toBeNull();
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it("does not push when the reset landed after the cycle started, in the same millisecond", async () => {
+    await editedWithResetAt("2026-01-01 00:00:00.000950+00");
+    expect(await cycleStartingAt()).toMatchObject({ status: "ok", pushed: 0 });
+    expect(update).not.toHaveBeenCalled();
+    expect(lines.some((l) => l.text.includes("reset by onboarding"))).toBe(true);
+  });
+
+  it("does not block a reset at exactly the cycle start: the baseline is written", async () => {
+    await resetAt(START);
+    expect(await cycleStartingAt()).toMatchObject({ status: "ok", pushed: 0 });
+    expect((await stateOf(UID_A)).baselineAt).toBeInstanceOf(Date);
+  });
+
+  it("does not block a push for a reset at exactly the cycle start", async () => {
+    await editedWithResetAt(START);
+    expect(await cycleStartingAt()).toMatchObject({ status: "ok", pushed: 1 });
+    expect(update).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("onboarding rewrite windows", () => {
   it("does not push a card whose reset and rewrite landed after the cycle started", async () => {
     await baselined();
