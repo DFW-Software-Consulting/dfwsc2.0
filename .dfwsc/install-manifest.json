@@ -1,0 +1,83 @@
+{
+  "schemaVersion": 1,
+  "owner": "dfwsc-stack",
+  "version": "0.2.0",
+  "files": {
+    ".claude/agents/dfwsc-reviewer.md": "a120501239fecaee466326b7c7a217155447c9d701662be76ee668f77090f243",
+    ".codex/agents/dfwsc-reviewer.toml": "9abe21645b67f85958425fb53ce34d87a2c1b156c69a6c136de6eda9abdff810",
+    ".dfwsc/hooks/adapters/claude.mjs": "17ab19f0a8c1bef9da51a688dfdc789a5277c84d4403171ffa0bc4f06fcbc87c",
+    ".dfwsc/hooks/adapters/codex.mjs": "92c39b3081b74e9788d6a43c8c7b8fbc2450b22e340a4dd353ec76a443038440",
+    ".dfwsc/hooks/dfwsc-hook.mjs": "13a7ffd5ff8c682b4788e3c5f2d4acac4e00bda60b459ebf53c68d63d81141fc",
+    ".dfwsc/hooks/lib/config.mjs": "356601eabc8ff58df60cc86e486b56d44afc5c4ed186983ce1fd7828e50ffe62",
+    ".dfwsc/hooks/lib/core.mjs": "e75944c510a98bf05a21198b1c4320a1aef9f1fa0ec2e95a4b3398443c07d696",
+    ".dfwsc/hooks/lib/gates/command-rules.mjs": "00dbafcda6823193bff60d2e22bc9bd4a2ede4e2cb941fd21b542927b0ed9727",
+    ".dfwsc/hooks/lib/gates/completion.mjs": "49e147c89e22ab94778fbd7894794a0e4112ad3fac55c3ad47b118ea622c3713",
+    ".dfwsc/hooks/lib/gates/pr.mjs": "6a52a17f84fdf33f3c427b5156836d1e479740a14c6a9b5b139e80c184f4db86",
+    ".dfwsc/hooks/lib/gates/public-text.mjs": "2aa6a2f926a954a68419d7350b00753524f1b2ed6c59649673d221e833d3eefd",
+    ".dfwsc/hooks/lib/gates/read-limit.mjs": "ceea927de5ec8b01b45ba12c98235cd7ad06189a9d499b88b2e30187ee54e3a8",
+    ".dfwsc/hooks/lib/gates/secrets.mjs": "541d584344ee70c86866c14192a47e22e99404cb8f42b84a6d0a8ae25625fb9d",
+    ".dfwsc/hooks/lib/gates/shared-db.mjs": "1a295aeeeaca3b8a6edab7d390b126e40a7543c74926ac231d4da3a720177e9d",
+    ".dfwsc/hooks/lib/gates/subagent.mjs": "d9073bac118e9dc81c9cd4d4ded272303075ae2e41aca999f596a8f544688f59",
+    ".dfwsc/hooks/lib/gates/verification.mjs": "2711127ed9ad5c7390ad450adf668edf8c30b783e77184770257069f535c5f3e",
+    ".dfwsc/hooks/lib/gates/worktree.mjs": "e8eb936b4785aa91b18ba89623b013df9ec8a90f6e825265633019ccd6249d35",
+    ".dfwsc/hooks/lib/git-state.mjs": "d420822dccb15104f4bc3bb0575e14c7365d20563290acdc39b404ec963b4eda",
+    ".dfwsc/hooks/lib/git.mjs": "b601253df7298da71f529246d2de622d61e16f5ddff798d968a054a88b2d6f41",
+    ".dfwsc/hooks/lib/shell.mjs": "7d238b2557f31b97b7f54e011f4e24f77ac4cb1a411234d1aecfeaf99a697038",
+    ".dfwsc/hooks/lib/text.mjs": "3cef649288b4b58d75169bcf89c44ade77daec7a81b6a5c4e3a73a41ed8811ab",
+    ".opencode/agents/dfwsc-reviewer.md": "c0a14fadfc523e544edcd523caceae28647cad22d7e7591b2b48771c7a33b114",
+    ".opencode/commands/dfwsc.md": "515dcb0888078d459e4885ff24ff0e1412ed80a56b09a9235334c4b253154b1f",
+    ".opencode/plugins/dfwsc-safety/index.js": "bc71243acc8cdd60dfcfc1ff3e602345550eb19ff8c80370bdfb08161e90e625",
+    ".opencode/plugins/dfwsc-safety/lib/config.mjs": "356601eabc8ff58df60cc86e486b56d44afc5c4ed186983ce1fd7828e50ffe62",
+    ".opencode/plugins/dfwsc-safety/lib/core.mjs": "e75944c510a98bf05a21198b1c4320a1aef9f1fa0ec2e95a4b3398443c07d696",
+    ".opencode/plugins/dfwsc-safety/lib/gates/command-rules.mjs": "00dbafcda6823193bff60d2e22bc9bd4a2ede4e2cb941fd21b542927b0ed9727",
+    ".opencode/plugins/dfwsc-safety/lib/gates/completion.mjs": "49e147c89e22ab94778fbd7894794a0e4112ad3fac55c3ad47b118ea622c3713",
+    ".opencode/plugins/dfwsc-safety/lib/gates/pr.mjs": "6a52a17f84fdf33f3c427b5156836d1e479740a14c6a9b5b139e80c184f4db86",
+    ".opencode/plugins/dfwsc-safety/lib/gates/public-text.mjs": "2aa6a2f926a954a68419d7350b00753524f1b2ed6c59649673d221e833d3eefd",
+    ".opencode/plugins/dfwsc-safety/lib/gates/read-limit.mjs": "ceea927de5ec8b01b45ba12c98235cd7ad06189a9d499b88b2e30187ee54e3a8",
+    ".opencode/plugins/dfwsc-safety/lib/gates/secrets.mjs": "541d584344ee70c86866c14192a47e22e99404cb8f42b84a6d0a8ae25625fb9d",
+    ".opencode/plugins/dfwsc-safety/lib/gates/shared-db.mjs": "1a295aeeeaca3b8a6edab7d390b126e40a7543c74926ac231d4da3a720177e9d",
+    ".opencode/plugins/dfwsc-safety/lib/gates/subagent.mjs": "d9073bac118e9dc81c9cd4d4ded272303075ae2e41aca999f596a8f544688f59",
+    ".opencode/plugins/dfwsc-safety/lib/gates/verification.mjs": "2711127ed9ad5c7390ad450adf668edf8c30b783e77184770257069f535c5f3e",
+    ".opencode/plugins/dfwsc-safety/lib/gates/worktree.mjs": "e8eb936b4785aa91b18ba89623b013df9ec8a90f6e825265633019ccd6249d35",
+    ".opencode/plugins/dfwsc-safety/lib/git-state.mjs": "d420822dccb15104f4bc3bb0575e14c7365d20563290acdc39b404ec963b4eda",
+    ".opencode/plugins/dfwsc-safety/lib/git.mjs": "b601253df7298da71f529246d2de622d61e16f5ddff798d968a054a88b2d6f41",
+    ".opencode/plugins/dfwsc-safety/lib/shell.mjs": "7d238b2557f31b97b7f54e011f4e24f77ac4cb1a411234d1aecfeaf99a697038",
+    ".opencode/plugins/dfwsc-safety/lib/text.mjs": "3cef649288b4b58d75169bcf89c44ade77daec7a81b6a5c4e3a73a41ed8811ab",
+    ".opencode/plugins/dfwsc-safety/plugin.mjs": "5b016c883a02aed514e508b35ddce296c76c0f92fc1fd7de8db86c7e8ca3a414",
+    ".opencode/skills/dfwsc/SKILL.md": "410c486e43e62a13c50f0a3972266cc35ea26475241ea61e4037f565809d7213",
+    ".opencode/skills/dfwsc-context/SKILL.md": "abc7843f0ad6059c2f7be75bc546f4735fb138d1c5a7f3fe8e79d44270fa282b",
+    ".opencode/skills/dfwsc-review/SKILL.md": "9d96d85c0ff77ea5f536d12ee748a024ac93db38bd06f298858777ad7dcf1d76",
+    ".opencode/skills/dfwsc-ship/SKILL.md": "89d1a20665e164ce0b458b961d226e037b8a2682b6f209baf107bda798b3ab8e",
+    ".opencode/skills/dfwsc-verify/SKILL.md": "81255c84edb32d45b41660f81095c193df7fdd89f18796c16ee02e1daaddd0b3",
+    ".claude/skills/dfwsc/SKILL.md": "410c486e43e62a13c50f0a3972266cc35ea26475241ea61e4037f565809d7213",
+    ".agents/skills/dfwsc/SKILL.md": "410c486e43e62a13c50f0a3972266cc35ea26475241ea61e4037f565809d7213",
+    ".claude/skills/dfwsc-context/SKILL.md": "abc7843f0ad6059c2f7be75bc546f4735fb138d1c5a7f3fe8e79d44270fa282b",
+    ".agents/skills/dfwsc-context/SKILL.md": "abc7843f0ad6059c2f7be75bc546f4735fb138d1c5a7f3fe8e79d44270fa282b",
+    ".claude/skills/dfwsc-review/SKILL.md": "9d96d85c0ff77ea5f536d12ee748a024ac93db38bd06f298858777ad7dcf1d76",
+    ".agents/skills/dfwsc-review/SKILL.md": "9d96d85c0ff77ea5f536d12ee748a024ac93db38bd06f298858777ad7dcf1d76",
+    ".claude/skills/dfwsc-ship/SKILL.md": "89d1a20665e164ce0b458b961d226e037b8a2682b6f209baf107bda798b3ab8e",
+    ".agents/skills/dfwsc-ship/SKILL.md": "89d1a20665e164ce0b458b961d226e037b8a2682b6f209baf107bda798b3ab8e",
+    ".claude/skills/dfwsc-verify/SKILL.md": "81255c84edb32d45b41660f81095c193df7fdd89f18796c16ee02e1daaddd0b3",
+    ".agents/skills/dfwsc-verify/SKILL.md": "81255c84edb32d45b41660f81095c193df7fdd89f18796c16ee02e1daaddd0b3",
+    ".dfwsc/config.json": "51489952cc83a309c03d8c875c9ccd421335a5cf1adcc4cd539f6b5082885a68"
+  },
+  "merged": {
+    ".claude/settings.json": {
+      "createdFile": false,
+      "created": ["hooks.PreToolUse", "hooks.Stop", "hooks.SessionStart"]
+    },
+    ".codex/hooks.json": {
+      "createdFile": true,
+      "created": [
+        "hooks",
+        "hooks.PreToolUse",
+        "hooks.Stop",
+        "hooks.SessionStart"
+      ]
+    }
+  },
+  "opencode": {
+    "createdFile": true,
+    "created": ["automations", "tools", "tools.execute"]
+  }
+}

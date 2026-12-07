@@ -46,7 +46,44 @@ Gemini.md
 
 # Local AI tool settings
 .qwen/
-.opencode/
+.opencode/**
+!.opencode/agents/
+!.opencode/agents/dfwsc-reviewer.md
+!.opencode/commands/
+!.opencode/commands/dfwsc.md
+!.opencode/plugins/
+!.opencode/plugins/dfwsc-safety/
+!.opencode/plugins/dfwsc-safety/index.js
+!.opencode/plugins/dfwsc-safety/plugin.mjs
+!.opencode/plugins/dfwsc-safety/lib/
+!.opencode/plugins/dfwsc-safety/lib/config.mjs
+!.opencode/plugins/dfwsc-safety/lib/core.mjs
+!.opencode/plugins/dfwsc-safety/lib/git-state.mjs
+!.opencode/plugins/dfwsc-safety/lib/git.mjs
+!.opencode/plugins/dfwsc-safety/lib/shell.mjs
+!.opencode/plugins/dfwsc-safety/lib/text.mjs
+!.opencode/plugins/dfwsc-safety/lib/gates/
+!.opencode/plugins/dfwsc-safety/lib/gates/command-rules.mjs
+!.opencode/plugins/dfwsc-safety/lib/gates/completion.mjs
+!.opencode/plugins/dfwsc-safety/lib/gates/pr.mjs
+!.opencode/plugins/dfwsc-safety/lib/gates/public-text.mjs
+!.opencode/plugins/dfwsc-safety/lib/gates/read-limit.mjs
+!.opencode/plugins/dfwsc-safety/lib/gates/secrets.mjs
+!.opencode/plugins/dfwsc-safety/lib/gates/shared-db.mjs
+!.opencode/plugins/dfwsc-safety/lib/gates/subagent.mjs
+!.opencode/plugins/dfwsc-safety/lib/gates/verification.mjs
+!.opencode/plugins/dfwsc-safety/lib/gates/worktree.mjs
+!.opencode/skills/
+!.opencode/skills/dfwsc/
+!.opencode/skills/dfwsc/SKILL.md
+!.opencode/skills/dfwsc-context/
+!.opencode/skills/dfwsc-context/SKILL.md
+!.opencode/skills/dfwsc-review/
+!.opencode/skills/dfwsc-review/SKILL.md
+!.opencode/skills/dfwsc-ship/
+!.opencode/skills/dfwsc-ship/SKILL.md
+!.opencode/skills/dfwsc-verify/
+!.opencode/skills/dfwsc-verify/SKILL.md
 
 # Claude Code worktrees (created per-branch, not part of the repo)
 .claude/worktrees/
