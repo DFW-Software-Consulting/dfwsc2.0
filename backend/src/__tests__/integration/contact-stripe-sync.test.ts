@@ -1082,6 +1082,9 @@ describe("a reset against the cycle start, below the millisecond", () => {
     expect(update).not.toHaveBeenCalled();
   });
 
+  // Regression guard: this case already held with a millisecond cycle start.
+  // It fails if the reset side is ever truncated to milliseconds instead,
+  // which would let a reset that landed mid-cycle through.
   it("does not write the baseline when the reset landed after the cycle started, in the same millisecond", async () => {
     await resetAt("2026-01-01 00:00:00.000950+00");
     expect(await cycleStartingAt()).toMatchObject({ status: "ok", pushed: 0 });
