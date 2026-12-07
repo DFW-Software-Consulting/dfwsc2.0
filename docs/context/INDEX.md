@@ -1,7 +1,17 @@
 # Context docs
 - [app-architecture.md](app-architecture.md) : read when starting any task, to find entry points, route modules, workers and the auth model
 - [dev-workflow.md](dev-workflow.md) : read when running tests, committing, pushing, or when a hook or CI check fails
+- [auth-security.md](auth-security.md) : read when changing API key or admin login, JWT, rate limits, client IP handling, or adding a route that needs a guard
+- [api-contract.md](api-contract.md) : read when adding or changing a route, error code, status or header that integrators, the admin UI or webhooks depend on
+- [stripe-integrations.md](stripe-integrations.md) : read when changing payments, Connect onboarding, Stripe webhooks or invoicing
+- [nextcloud-automations.md](nextcloud-automations.md) : read when changing or debugging a Nextcloud poller, webhook, mirror or write-back, or the contact form lead path
 - [db-migrations.md](db-migrations.md) : read when changing the database schema, writing a migration, or adding a required column
-- [stripe-integrations.md](stripe-integrations.md) : read when changing payments, Connect onboarding, webhooks, invoicing or a Nextcloud automation
+- [cerebo-module.md](cerebo-module.md) : read when touching backend/src/cerebo/, the CEREBO_ENABLED flag, or the cerebo schema
+- [testing-backend.md](testing-backend.md) : read when writing or fixing a backend test, adding a fake, or when a test is flaky or coverage drops
+- [frontend-structure.md](frontend-structure.md) : read when adding a page, route, API call or hook in front/, or changing auth state
+- [frontend-prerender-seo.md](frontend-prerender-seo.md) : read when adding or renaming a public page, editing front/nginx.conf, titles or JSON-LD, or when the build or prerender fails
+- [frontend-styles-motion.md](frontend-styles-motion.md) : read when changing CSS, theme tokens, animation, Lenis or three.js scenes
+- [testing-frontend.md](testing-frontend.md) : read when writing or fixing a front/ test, or when frontend lint fails
 - [deploy-release.md](deploy-release.md) : read when adding an env var, changing compose or Dockerfiles, or preparing a release
+- [ops-backup-observability.md](ops-backup-observability.md) : read when changing the backup image, restoring data, touching Loki/Alloy, health or metrics routes, or webhook retention
 - [errors.md](errors.md) : read before proposing a fix for a failure, and append new failures after fixing them
