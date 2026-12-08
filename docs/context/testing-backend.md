@@ -10,6 +10,7 @@ Commands, hooks and CI: [dev-workflow.md](dev-workflow.md). Failure history: [er
 
 ## Fakes
 - Nextcloud: in-memory classes installed with `vi.stubGlobal("fetch", vi.fn(fake.fetch))` and removed with `vi.unstubAllGlobals()`: `fake-nextcloud.ts` (sales lead), `fake-nextcloud-onboarding.ts`, `fake-nextcloud-billing-requests.ts`, `fake-nextcloud-tables.ts` (mirrors), `fake-nextcloud-login.ts` (admin login). Each file's header lists the APIs it covers.
+- Database: the in-memory fake (`createAppDbMock`) accepts `.for()` but does not simulate row locks; lock behaviour is covered with real Postgres in `integration/ledger-update-concurrency.test.ts`.
 - Stripe: most integration files `vi.mock("../../lib/stripe", ...)` with spies. The `fake-stripe-*.ts` helpers record every call and throw on a method the feature may not use, and simulate idempotency keys; the connect-invoicing one records `stripeAccount` per call so a test can assert every call carried it.
 - Nothing in the suite needs real Stripe, Nextcloud or Redis. `lib/rate-limit-redis-live.test.ts` registers only when `RATE_LIMIT_TEST_REDIS_URL` is set (CI has no Redis).
 
