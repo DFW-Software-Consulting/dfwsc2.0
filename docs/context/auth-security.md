@@ -10,7 +10,7 @@ Long guides: [docs/BACKEND.md](../BACKEND.md), [docs/ENVIRONMENT.md](../ENVIRONM
 
 ## Admin (JWT)
 - `POST /auth/login` (`routes/auth.ts`, `lib/admin-login.ts`): no local password. The user's Nextcloud credentials are checked against Nextcloud, then the user's groups (read with the service account) must include one of `ADMIN_NEXTCLOUD_GROUPS` (default `dfwsc-admins,managers`). Results: 401 bad credentials, 403 not in group, 503 Nextcloud unavailable/unconfigured. Passwords are never logged.
-- Limits: per client IP (5 per 15 min) and a per-username failure limiter (10 distinct failures per 15 min).
+- Limits: per client IP (5 per 15 min) and a per-username failure limiter (10 distinct failures per 15 min). The username limiter is not an account lockout, by design: past its limit a wrong password gets 429 instead of 401, and a correct password still logs in, so wrong guesses against a username cannot lock its owner out. The per-IP limit is the cap on attempts. `auth-login.test.ts` pins this ("without blocking a valid login"); do not turn it into a lockout without a recovery path for a locked-out admin.
 - `signJwt` signs HS256 with `JWT_SECRET`, claims `role: admin` and `sub` (Nextcloud user id), expiry `JWT_EXPIRY` (default 1h). `requireAdminJwt` verifies HS256 only and requires `role === "admin"`; there is no DB check, so a removed Nextcloud user keeps access until expiry.
 
 ## Who may call what
