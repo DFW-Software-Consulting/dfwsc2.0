@@ -672,6 +672,110 @@ describe("POST /api/v1/webhooks/stripe", () => {
     });
   });
 
+  describe("account.updated when the account read fails", () => {
+    const retrieveMock = stripe.accounts.retrieve as ReturnType<typeof vi.fn>;
+
+    async function seedClient() {
+      const id = randomUUID();
+      const stripeAccountId = `acct_${randomUUID().replace(/-/g, "").slice(0, 16)}`;
+      await db.insert(clients).values({
+        id,
+        name: "Account Read Client",
+        email: `${id}@example.com`,
+        status: "active",
+        stripeAccountId,
+        chargesEnabled: false,
+        payoutsEnabled: false,
+        detailsSubmitted: false,
+      });
+      return { id, stripeAccountId };
+    }
+
+    const eventRows = (eventId: string) =>
+      db.select().from(webhookEvents).where(eq(webhookEvents.stripeEventId, eventId));
+
+    it("answers non-2xx and records nothing on a 5xx, then applies the state on redelivery", async () => {
+      const { id, stripeAccountId } = await seedClient();
+      const event = makeStripeEvent("account.updated", { id: stripeAccountId });
+
+      retrieveMock.mockRejectedValueOnce(
+        Object.assign(new Error("upstream failure"), {
+          type: "StripeAPIError",
+          statusCode: 500,
+        })
+      );
+      mockConstructEvent.mockReturnValueOnce(event);
+      const first = await sendWebhook(app, event);
+      expect(first.statusCode).toBeGreaterThanOrEqual(500);
+      expect(await eventRows(event.id)).toHaveLength(0);
+      const [unchanged] = await db.select().from(clients).where(eq(clients.id, id));
+      expect(unchanged.chargesEnabled).toBe(false);
+      expect(unchanged.payoutsEnabled).toBe(false);
+      expect(unchanged.detailsSubmitted).toBe(false);
+
+      retrieveMock.mockResolvedValueOnce({
+        id: stripeAccountId,
+        details_submitted: true,
+        charges_enabled: true,
+        payouts_enabled: true,
+        capabilities: { card_payments: "active" },
+      });
+      mockConstructEvent.mockReturnValueOnce(event);
+      const retry = await sendWebhook(app, event);
+      expect(retry.statusCode).toBe(200);
+      const [updated] = await db.select().from(clients).where(eq(clients.id, id));
+      expect(updated.chargesEnabled).toBe(true);
+      expect(updated.payoutsEnabled).toBe(true);
+      expect(updated.detailsSubmitted).toBe(true);
+      const rows = await eventRows(event.id);
+      expect(rows).toHaveLength(1);
+      expect(rows[0].processedAt).not.toBeNull();
+
+      await db.delete(clients).where(eq(clients.id, id));
+      await db.delete(webhookEvents).where(eq(webhookEvents.stripeEventId, event.id));
+    });
+
+    it("answers non-2xx and records nothing on an error with no status code", async () => {
+      const { id, stripeAccountId } = await seedClient();
+      const event = makeStripeEvent("account.updated", { id: stripeAccountId });
+
+      retrieveMock.mockRejectedValueOnce(
+        Object.assign(new Error("socket hang up"), { type: "StripeConnectionError" })
+      );
+      mockConstructEvent.mockReturnValueOnce(event);
+      const res = await sendWebhook(app, event);
+      expect(res.statusCode).toBeGreaterThanOrEqual(500);
+      expect(await eventRows(event.id)).toHaveLength(0);
+      const [unchanged] = await db.select().from(clients).where(eq(clients.id, id));
+      expect(unchanged.chargesEnabled).toBe(false);
+
+      await db.delete(clients).where(eq(clients.id, id));
+      await db.delete(webhookEvents).where(eq(webhookEvents.stripeEventId, event.id));
+    });
+
+    it("acknowledges a 403 as processed and leaves the flags unchanged", async () => {
+      const { id, stripeAccountId } = await seedClient();
+      const event = makeStripeEvent("account.updated", { id: stripeAccountId });
+
+      retrieveMock.mockRejectedValueOnce(
+        Object.assign(new Error("no access"), { type: "StripePermissionError", statusCode: 403 })
+      );
+      mockConstructEvent.mockReturnValueOnce(event);
+      const res = await sendWebhook(app, event);
+      expect(res.statusCode).toBe(200);
+      const rows = await eventRows(event.id);
+      expect(rows).toHaveLength(1);
+      expect(rows[0].processedAt).not.toBeNull();
+      const [unchanged] = await db.select().from(clients).where(eq(clients.id, id));
+      expect(unchanged.chargesEnabled).toBe(false);
+      expect(unchanged.payoutsEnabled).toBe(false);
+      expect(unchanged.detailsSubmitted).toBe(false);
+
+      await db.delete(clients).where(eq(clients.id, id));
+      await db.delete(webhookEvents).where(eq(webhookEvents.stripeEventId, event.id));
+    });
+  });
+
   it("releases the claim on a retryable failure so Stripe's retry re-processes the event", async () => {
     const scheduleUpdateMock = stripe.charges.retrieve as ReturnType<typeof vi.fn>;
     scheduleUpdateMock.mockReset();
