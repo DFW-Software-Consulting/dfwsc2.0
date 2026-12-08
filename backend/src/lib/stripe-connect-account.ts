@@ -25,10 +25,15 @@ export function capabilityStatuses(account: Pick<Stripe.Account, "capabilities">
 
 /**
  * How a failed read of a connected account is handled.
- * - `retry`: the failure can heal (5xx, 429, 409, 401, network errors, timeouts); the webhook
- *   answers non-2xx so Stripe redelivers the event.
- * - `ack`: a definite answer a retry cannot change (the account is gone, not accessible to the
- *   platform, or the request is invalid); the event is acknowledged.
+ * - `ack`: a definite answer a retry cannot change; the event is acknowledged. That is HTTP 403,
+ *   an `account_invalid*` code, HTTP 404 or a `resource_missing` code (any status), and an HTTP
+ *   400 that carries no authentication or permission error type and no `api_key*`, `platform_*`
+ *   or `account_invalid*` code.
+ * - `retry`: every other failure (5xx, 429, 409, 401, any other status, a 400 that points at the
+ *   key or platform, network errors, timeouts); the webhook answers non-2xx so Stripe
+ *   redelivers the event.
+ * This classifier relies on the invoice read classifier for everything except 403 and
+ * `account_invalid*`, so a change there changes account webhooks too.
  */
 type AccountReadErrorClass = "retry" | "ack";
 

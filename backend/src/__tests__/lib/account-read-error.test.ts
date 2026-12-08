@@ -22,6 +22,8 @@ describe("classifyAccountReadError", () => {
       "retry",
     ],
     ["null", null, "retry"],
+    ["402 other 4xx status", stripeErr(Stripe.errors.StripeAPIError, 402), "retry"],
+    ["422 other 4xx status", stripeErr(Stripe.errors.StripeAPIError, 422), "retry"],
     ["403", stripeErr(Stripe.errors.StripePermissionError, 403), "ack"],
     [
       "account_invalid code on a 400",
@@ -42,6 +44,11 @@ describe("classifyAccountReadError", () => {
     [
       "resource_missing code",
       stripeErr(Stripe.errors.StripeInvalidRequestError, 400, { code: "resource_missing" }),
+      "ack",
+    ],
+    [
+      "resource_missing code with no status",
+      Object.assign(new Error("x"), { code: "resource_missing" }),
       "ack",
     ],
     ["other 400", stripeErr(Stripe.errors.StripeInvalidRequestError, 400), "ack"],
