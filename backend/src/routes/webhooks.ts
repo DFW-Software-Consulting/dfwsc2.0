@@ -78,107 +78,113 @@ async function updateLedgerStatus(
     return;
   }
 
-  // Find existing row first to check ordering and precedence.
-  const [existing] = await db
-    .select({
-      id: paymentLedger.id,
-      lastStripeEventCreatedAt: paymentLedger.lastStripeEventCreatedAt,
-      status: paymentLedger.status,
-      refundedAmountCents: paymentLedger.refundedAmountCents,
-      stripePaymentIntentId: paymentLedger.stripePaymentIntentId,
-    })
-    .from(paymentLedger)
-    .where(condition)
-    .limit(1);
+  // The read and the write for a row share one transaction with the row locked,
+  // so a concurrent handler cannot slip a newer state in between them. The
+  // portal mirror is kicked only after the transaction has committed.
+  const wrote = await db.transaction(async (tx) => {
+    // Find existing row first to check ordering and precedence.
+    const [existing] = await tx
+      .select({
+        id: paymentLedger.id,
+        lastStripeEventCreatedAt: paymentLedger.lastStripeEventCreatedAt,
+        status: paymentLedger.status,
+        refundedAmountCents: paymentLedger.refundedAmountCents,
+        stripePaymentIntentId: paymentLedger.stripePaymentIntentId,
+      })
+      .from(paymentLedger)
+      .where(condition)
+      .limit(1)
+      .for("update");
 
-  if (!existing) {
-    logger.debug(
-      { lookup, newStatus },
-      "No ledger row found for event; skipping (row must be created by payment creation endpoint)"
-    );
-    return;
-  }
+    if (!existing) {
+      logger.debug(
+        { lookup, newStatus },
+        "No ledger row found for event; skipping (row must be created by payment creation endpoint)"
+      );
+      return false;
+    }
 
-  // Decide whether to record the PaymentIntent id (never overwrite a different one).
-  let paymentIntentIdToAttach: string | undefined;
-  if (lookup.stripeSessionId && attachPaymentIntentId) {
-    if (existing.stripePaymentIntentId === null) {
-      paymentIntentIdToAttach = attachPaymentIntentId;
-    } else if (existing.stripePaymentIntentId !== attachPaymentIntentId) {
-      logger.warn(
+    // Decide whether to record the PaymentIntent id (never overwrite a different one).
+    let paymentIntentIdToAttach: string | undefined;
+    if (lookup.stripeSessionId && attachPaymentIntentId) {
+      if (existing.stripePaymentIntentId === null) {
+        paymentIntentIdToAttach = attachPaymentIntentId;
+      } else if (existing.stripePaymentIntentId !== attachPaymentIntentId) {
+        logger.warn(
+          {
+            ledgerId: existing.id,
+            existingPaymentIntentId: existing.stripePaymentIntentId,
+            incomingPaymentIntentId: attachPaymentIntentId,
+          },
+          "Ledger row already has a different PaymentIntent id; not overwriting"
+        );
+      }
+    }
+
+    // Persist the PaymentIntent id without touching status/ordering, for the
+    // early returns below where the status update itself is skipped.
+    const attachOnly = async (): Promise<boolean> => {
+      if (!paymentIntentIdToAttach) return false;
+      await tx
+        .update(paymentLedger)
+        .set({ stripePaymentIntentId: paymentIntentIdToAttach, updatedAt: new Date() })
+        .where(eq(paymentLedger.id, existing.id));
+      return true;
+    };
+
+    // Ordering protection: ignore stale events (same-second events use precedence).
+    if (
+      existing.lastStripeEventCreatedAt !== null &&
+      existing.lastStripeEventCreatedAt > eventCreatedAt
+    ) {
+      logger.info(
         {
           ledgerId: existing.id,
-          existingPaymentIntentId: existing.stripePaymentIntentId,
-          incomingPaymentIntentId: attachPaymentIntentId,
+          existingEventAt: existing.lastStripeEventCreatedAt,
+          incomingEventAt: eventCreatedAt,
         },
-        "Ledger row already has a different PaymentIntent id; not overwriting"
+        "Ignoring out-of-order Stripe event for ledger update"
       );
+      return attachOnly();
     }
-  }
 
-  // Persist the PaymentIntent id without touching status/ordering, for the
-  // early returns below where the status update itself is skipped.
-  const attachOnly = async (): Promise<void> => {
-    if (!paymentIntentIdToAttach) return;
-    await db
-      .update(paymentLedger)
-      .set({ stripePaymentIntentId: paymentIntentIdToAttach, updatedAt: new Date() })
-      .where(eq(paymentLedger.id, existing.id));
-    kickJob("portalMirror");
-  };
+    // Status precedence: cannot downgrade from refunded/disputed to paid.
+    const existingPrecedence = STATUS_PRECEDENCE[existing.status as LedgerStatus] ?? 0;
+    const newPrecedence = STATUS_PRECEDENCE[newStatus] ?? 0;
+    if (existingPrecedence > newPrecedence) {
+      logger.debug(
+        { ledgerId: existing.id, existingStatus: existing.status, newStatus },
+        "Ledger status precedence prevents downgrade"
+      );
+      return attachOnly();
+    }
 
-  // Ordering protection: ignore stale events (same-second events use precedence).
-  if (
-    existing.lastStripeEventCreatedAt !== null &&
-    existing.lastStripeEventCreatedAt > eventCreatedAt
-  ) {
-    logger.info(
-      {
-        ledgerId: existing.id,
-        existingEventAt: existing.lastStripeEventCreatedAt,
-        incomingEventAt: eventCreatedAt,
-      },
-      "Ignoring out-of-order Stripe event for ledger update"
-    );
-    await attachOnly();
-    return;
-  }
+    // For same-second events with same precedence, use deterministic ordering:
+    // prefer the "worse" status (refunded > paid, disputed > refunded).
+    // If truly same status, allow the update (idempotent).
 
-  // Status precedence: cannot downgrade from refunded/disputed to paid.
-  const existingPrecedence = STATUS_PRECEDENCE[existing.status as LedgerStatus] ?? 0;
-  const newPrecedence = STATUS_PRECEDENCE[newStatus] ?? 0;
-  if (existingPrecedence > newPrecedence) {
-    logger.debug(
-      { ledgerId: existing.id, existingStatus: existing.status, newStatus },
-      "Ledger status precedence prevents downgrade"
-    );
-    await attachOnly();
-    return;
-  }
+    const updateData: Record<string, unknown> = {
+      status: newStatus,
+      lastStripeEventCreatedAt: eventCreatedAt,
+      updatedAt: new Date(),
+    };
 
-  // For same-second events with same precedence, use deterministic ordering:
-  // prefer the "worse" status (refunded > paid, disputed > refunded).
-  // If truly same status, allow the update (idempotent).
+    if (paymentIntentIdToAttach) {
+      updateData.stripePaymentIntentId = paymentIntentIdToAttach;
+    }
 
-  const updateData: Record<string, unknown> = {
-    status: newStatus,
-    lastStripeEventCreatedAt: eventCreatedAt,
-    updatedAt: new Date(),
-  };
+    // Track refunded amount for partial vs full refund distinction.
+    if (refundedAmountCents !== undefined) {
+      const currentRefunded = existing.refundedAmountCents ?? 0;
+      // Take the maximum refunded amount seen (handles partial refunds accumulating).
+      updateData.refundedAmountCents = Math.max(currentRefunded, refundedAmountCents);
+    }
 
-  if (paymentIntentIdToAttach) {
-    updateData.stripePaymentIntentId = paymentIntentIdToAttach;
-  }
+    await tx.update(paymentLedger).set(updateData).where(eq(paymentLedger.id, existing.id));
+    return true;
+  });
 
-  // Track refunded amount for partial vs full refund distinction.
-  if (refundedAmountCents !== undefined) {
-    const currentRefunded = existing.refundedAmountCents ?? 0;
-    // Take the maximum refunded amount seen (handles partial refunds accumulating).
-    updateData.refundedAmountCents = Math.max(currentRefunded, refundedAmountCents);
-  }
-
-  await db.update(paymentLedger).set(updateData).where(eq(paymentLedger.id, existing.id));
-  kickJob("portalMirror");
+  if (wrote) kickJob("portalMirror");
 }
 
 // The PaymentIntent id carried by a Checkout Session event, when present as a
