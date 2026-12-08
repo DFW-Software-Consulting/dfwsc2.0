@@ -5,6 +5,7 @@ import { db } from "../db/client";
 import { clients } from "../db/schema";
 import { withStripeCircuit } from "./circuit-breakers";
 import { kickJob } from "./coalesced-runner";
+import { classifyInvoiceReadError } from "./connect-invoice-sync";
 import { errorLogFields } from "./safe-error-log";
 import { stripe } from "./stripe-billing";
 
@@ -20,6 +21,27 @@ export function capabilityStatuses(account: Pick<Stripe.Account, "capabilities">
     cardPaymentsStatus: account.capabilities?.card_payments ?? "unrequested",
     achPaymentsStatus: account.capabilities?.us_bank_account_ach_payments ?? "unrequested",
   };
+}
+
+/**
+ * How a failed read of a connected account is handled.
+ * - `ack`: a definite answer a retry cannot change; the event is acknowledged. That is HTTP 403,
+ *   an `account_invalid*` code, HTTP 404 or a `resource_missing` code (any status), and an HTTP
+ *   400 that carries no authentication or permission error type and no `api_key*`, `platform_*`
+ *   or `account_invalid*` code.
+ * - `retry`: every other failure (5xx, 429, 409, 401, any other status, a 400 that points at the
+ *   key or platform, network errors, timeouts); the webhook answers non-2xx so Stripe
+ *   redelivers the event.
+ * This classifier relies on the invoice read classifier for everything except 403 and
+ * `account_invalid*`, so a change there changes account webhooks too.
+ */
+type AccountReadErrorClass = "retry" | "ack";
+
+export function classifyAccountReadError(err: unknown): AccountReadErrorClass {
+  const e = err as { statusCode?: unknown; code?: unknown } | null;
+  if (e?.statusCode === 403) return "ack";
+  if (typeof e?.code === "string" && e.code.startsWith("account_invalid")) return "ack";
+  return classifyInvoiceReadError(err) === "retry" ? "retry" : "ack";
 }
 
 export interface ExpressAccountState {
