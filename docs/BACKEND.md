@@ -394,7 +394,7 @@ Two endpoints with different secrets, because Stripe signs Connect-level and acc
 
 | Event | Effect |
 |---|---|
-| `account.updated` | Re-reads the account from Stripe (so out-of-order delivery cannot write stale state) and syncs `chargesEnabled`, card and ACH capability status, `payoutsEnabled`, `detailsSubmitted` onto the client |
+| `account.updated` | Re-reads the account from Stripe (so out-of-order delivery cannot write stale state) and syncs `chargesEnabled`, card and ACH capability status, `payoutsEnabled`, `detailsSubmitted` onto the client. A retryable read failure (5xx, 429, 409, 401, network) answers non-2xx so Stripe redelivers; a definite answer (403, `account_invalid*`, 404, other 400) is acknowledged without a sync |
 | `checkout.session.completed` | Ledger `paid` if `payment_status` is `paid` or `no_payment_required`; otherwise the row stays `created` (bank debits settle later) |
 | `checkout.session.async_payment_succeeded` / `async_payment_failed` | Ledger `paid` / `failed` |
 | `checkout.session.expired` | Ledger `expired` |

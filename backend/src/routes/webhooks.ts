@@ -9,7 +9,7 @@ import { syncConnectInvoice } from "../lib/connect-invoice-sync";
 import { isUniqueViolation } from "../lib/errors";
 import { dbErrorFields, retryErrorFields, safeErrorFields } from "../lib/safe-error-log";
 import { stripe } from "../lib/stripe";
-import { capabilityStatuses } from "../lib/stripe-connect-account";
+import { capabilityStatuses, classifyAccountReadError } from "../lib/stripe-connect-account";
 import { mapStripeError } from "../lib/stripe-errors";
 import {
   claimStripeEvent,
@@ -262,8 +262,13 @@ async function syncAccountFromStripe(accountId: string, logger: FastifyBaseLogge
       // Stripe redelivers it.
       throw err;
     }
+    if (classifyAccountReadError(err) === "retry") {
+      // A failure that can heal (5xx, 429, 409, 401, network): rethrow so the route releases
+      // the claim and Stripe redelivers the event.
+      throw err;
+    }
     logger.warn(
-      { ...retryErrorFields(err), accountId },
+      { ...safeErrorFields(err), accountId },
       "Failed to retrieve current account state from Stripe; skipping sync"
     );
     return;

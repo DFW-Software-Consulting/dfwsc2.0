@@ -5,6 +5,7 @@ import { db } from "../db/client";
 import { clients } from "../db/schema";
 import { withStripeCircuit } from "./circuit-breakers";
 import { kickJob } from "./coalesced-runner";
+import { classifyInvoiceReadError } from "./connect-invoice-sync";
 import { errorLogFields } from "./safe-error-log";
 import { stripe } from "./stripe-billing";
 
@@ -20,6 +21,22 @@ export function capabilityStatuses(account: Pick<Stripe.Account, "capabilities">
     cardPaymentsStatus: account.capabilities?.card_payments ?? "unrequested",
     achPaymentsStatus: account.capabilities?.us_bank_account_ach_payments ?? "unrequested",
   };
+}
+
+/**
+ * How a failed read of a connected account is handled.
+ * - `retry`: the failure can heal (5xx, 429, 409, 401, network errors, timeouts); the webhook
+ *   answers non-2xx so Stripe redelivers the event.
+ * - `ack`: a definite answer a retry cannot change (the account is gone, not accessible to the
+ *   platform, or the request is invalid); the event is acknowledged.
+ */
+type AccountReadErrorClass = "retry" | "ack";
+
+export function classifyAccountReadError(err: unknown): AccountReadErrorClass {
+  const e = err as { statusCode?: unknown; code?: unknown } | null;
+  if (e?.statusCode === 403) return "ack";
+  if (typeof e?.code === "string" && e.code.startsWith("account_invalid")) return "ack";
+  return classifyInvoiceReadError(err) === "retry" ? "retry" : "ack";
 }
 
 export interface ExpressAccountState {
