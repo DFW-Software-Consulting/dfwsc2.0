@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 
 export const hash = (content) => createHash('sha256').update(content).digest('hex')
 
@@ -22,9 +22,10 @@ function gitPath(cwd, ...args) {
 const gitToplevel = (cwd) => gitPath(cwd, '--show-toplevel')
 
 // Root of the main worktree: the parent of the shared git dir (same for every linked worktree).
+// Only a common dir named `.git` implies that layout; bare repos and submodule git dirs get no fallback.
 function mainWorktreeRoot(cwd) {
   const common = gitPath(cwd, '--path-format=absolute', '--git-common-dir')
-  return common ? dirname(common) : null
+  return common && basename(common) === '.git' ? dirname(common) : null
 }
 
 function readConfig(directory) {
