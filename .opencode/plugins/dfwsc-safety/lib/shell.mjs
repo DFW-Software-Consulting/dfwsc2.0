@@ -1,3 +1,4 @@
+import { homedir } from 'node:os'
 import { basename, resolve } from 'node:path'
 
 // Best-effort shell parser for the gates. It is not a full shell: it lexes a
@@ -319,7 +320,12 @@ function parseTokens(toks) {
 }
 
 function resolveDir(base, arg) {
-  if (!arg || arg.dyn || arg.text === '-' || arg.text.startsWith('~')) return null
+  if (!arg || arg.dyn || arg.text === '-') return null
+  if (arg.text.startsWith('~')) {
+    // Only an unquoted leading `~` or `~/` is the home directory; `~user` and quoted tildes stay unresolved.
+    if (arg.quoted || arg.escaped || (arg.text !== '~' && !arg.text.startsWith('~/'))) return null
+    return resolve(homedir(), arg.text.slice(2))
+  }
   if (arg.text.startsWith('/')) return resolve(arg.text)
   return base == null ? null : resolve(base, arg.text)
 }
@@ -337,7 +343,7 @@ function parseGit(args, baseDir) {
     else if (a === '-c') { info.configs.push(args[i + 1]?.text ?? ''); i += 1 }
     else if (a.startsWith('--config-env=')) info.configs.push(`${a.slice(13).split('=')[0]}=$env`)
     else if (a === '--config-env') { info.configs.push(`${(args[i + 1]?.text ?? '').split('=')[0]}=$env`); i += 1 }
-    else if (a.startsWith('--work-tree=')) dir = resolveDir(dir, { text: a.slice(12), dyn: args[i].dyn })
+    else if (a.startsWith('--work-tree=')) dir = resolveDir(dir, { text: a.slice(12), dyn: args[i].dyn, quoted: true })
     else if (a === '--work-tree') { dir = resolveDir(dir, args[i + 1]); i += 1 }
     else if (a.startsWith('--git-dir=')) dir = null
     else if (a === '--git-dir') { dir = null; i += 1 }
@@ -373,7 +379,7 @@ function skipWrapperArgs(prog, args, baseDir) {
       split = { ...args[i], text: a.startsWith('-S') ? a.slice(2) : a.slice(15) }; i += 1; break
     }
     if (chdirShort && a === '--chdir') { dir = resolveDir(dir, args[i + 1]); i += 2; continue }
-    if (chdirShort && a.startsWith('--chdir=')) { dir = resolveDir(dir, { text: a.slice(8), dyn: args[i].dyn }); i += 1; continue }
+    if (chdirShort && a.startsWith('--chdir=')) { dir = resolveDir(dir, { text: a.slice(8), dyn: args[i].dyn, quoted: true }); i += 1; continue }
     if (chdirShort && a === chdirShort) { dir = resolveDir(dir, args[i + 1]); i += 2; continue }
     i += withValue.includes(a) ? 2 : 1
   }

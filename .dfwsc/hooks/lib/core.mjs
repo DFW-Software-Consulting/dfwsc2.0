@@ -96,7 +96,7 @@ export function evaluate(event, { config = { content: null, value: {} }, git = d
 
   if (event.kind === 'shell') {
     const command = event.input?.command
-    const violation = inspectCommand(command, { cwd: event.cwd || event.directory, git })
+    const violation = inspectCommand(command, { cwd: event.cwd || event.directory, git, protectedBranches: safety?.protectedBranches })
     if (violation) return deny(violation.id, violation.message)
     if (config.malformed) {
       const reason = malformedConfigReason(event, config)
