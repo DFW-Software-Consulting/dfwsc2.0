@@ -116,7 +116,7 @@ An optional feature, off unless `CONNECT_INVOICING=true` and the client's `invoi
 
   | Tier | Limit | Key | Routes |
   |---|---|---|---|
-  | Admin login | 5 per 15 min, plus 10 failed attempts per 15 min per username | client IP; username (own bucket `ratelimit:POST:/auth/login:username:<sha256>`) | `POST /auth/login` |
+  | Admin login | 5 per 15 min, plus 10 failed attempts per 15 min per username (further failures get 429; a correct password is still accepted, so this is not a lockout) | client IP; username (own bucket `ratelimit:POST:/auth/login:username:<sha256>`) | `POST /auth/login` |
   | Strict | 10 per min | client IP | `POST /accounts`, `POST /onboard-client/initiate`, `POST /onboard-client`, `GET /connect/callback`, `GET /connect/refresh`, `POST /api-key/regenerate-request/admin`, `POST /api-key/regenerate`, `POST /contact` |
   | Auth | 5 per min | client IP | `POST /onboard-client/resend`, `POST /api-key/regenerate-request` |
   | Admin CRUD | 120 per min | the admin (`sub` of the JWT; client IP if absent) | `/clients*`, `/groups*`, `/products`, `/tax-rates`, `/settings*`, `/cerebo/*` |
