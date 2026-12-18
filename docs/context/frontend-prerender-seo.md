@@ -9,12 +9,13 @@ Marketing pages are rendered to static HTML during `vite build`; everything else
 4. `front/Dockerfile` runs `node scripts/verify-build.mjs build-dist` again, then bakes `__ANALYTICS_ORIGIN__` into the nginx CSP.
 
 ## Source of truth
-- `front/src/seo/meta.js`: `PUBLIC_ROUTES` (title, description, indexable) and `PRIVATE_ROUTES`. Adding a public page needs: `routes.js` entry, `PUBLIC_ROUTES` entry, an nginx location in `front/nginx.conf`, and a page module named like the path (`pageKey` maps `/team` to `src/pages/Team.jsx`).
-- `seo/head.js` builds the head tags; `seo/Seo.jsx` re-applies them on each navigation; `seo/render.js` serialises them (and JSON-LD from `seo/jsonld.js`) at build time. Private pages get `noindex,nofollow` and no canonical.
+- `front/src/seo/meta.js`: `PUBLIC_ROUTES` (title, description, indexable) and `PRIVATE_ROUTES`. Adding a public page needs a `routes.js` entry, public metadata, nginx coverage and a Vite page module (`pageKey` maps `/team` to `src/pages/Team.jsx`). All resource routes come from the published catalog and use `src/pages/Resources.jsx`; nested paths emit matching nested `.html` files.
+- `seo/head.js` builds head tags; `seo/Seo.jsx` maintains the head and JSON-LD across client navigation; `seo/render.js` serialises the same metadata at build time. Private pages get `noindex,nofollow` and no canonical.
 - `front/public/`: static `robots.txt`, `llms.txt`, icons, `theme-init.js`. `sitemap.xml` is generated, no `lastmod`.
 
 ## nginx (`front/nginx.conf`)
-- Public pages are served from `/index.html`, `/pricing.html`, `/team.html`, `/privacy.html` at clean URLs; a trailing slash 301s to the clean path. The `.html` files are `internal`.
+- Public pages are served at clean URLs. The resource prefix only resolves to emitted directory/category/tool files; those files and the other prerenders are internal. Existing resource slugs with a trailing slash redirect with the query preserved; missing or removed slugs (even with a trailing slash) return 404.
+- Directory URLs with a query string have a clean `/resources` canonical and `noindex, follow` (nginx `X-Robots-Tag` and client head). Filters do not add sitemap entries. Empty category guides can be browsed but use `noindex,follow` and stay out of the sitemap.
 - Portal routes (`admin`, `demos`, `onboard`, payment and key routes) are served from `spa.html` with `X-Robots-Tag: noindex, nofollow`; `404.html` also carries it.
 - Unknown paths: real 404 with the not-found page. `/assets/*` misses return a plain-text 404; any non-200 asset response is `no-store`, hashed 200s are immutable.
 - The CSP header in `front/nginx.conf` restricts every fetch directive (`default-src`, `script-src`, `style-src`, `img-src`, `font-src`, `connect-src`) plus `frame-ancestors`, so a new third-party script, style, image, font or API host needs an nginx edit.
@@ -28,5 +29,5 @@ Server render has no `window`, `matchMedia`, WebGL, or storage. Guards in the co
 - `lazyPage().preload()` runs before hydrate so Suspense does not fall back over server HTML. Prerender fails after 30 s if a lazy import never settles.
 
 ## Verify
-- `cd front && npm run build` (runs prerender and `verifyBuild`), then `node scripts/verify-build.mjs build-dist`. It checks each page exists, has `<h1`, a canonical link, and two stylesheet links.
+- `cd front && npm run build` (runs prerender and `verifyBuild`), then `node scripts/verify-build.mjs build-dist`. It verifies page content/style markers, clean canonicals on indexable pages, noindex on thin categories, and the sitemap's exact canonical URL set.
 - Unit: `npx vitest run src/__tests__/prerender.test.jsx src/__tests__/verifyBuild.test.js src/__tests__/seoMeta.test.js`.
