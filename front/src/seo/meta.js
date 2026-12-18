@@ -2,6 +2,8 @@
 // (<Seo />) on every navigation and by the build-time prerender, so the HTML a crawler
 // receives and the head the browser maintains cannot drift apart.
 
+import { RESOURCE_INDEX, resourcePages } from "../content/resources.js";
+
 export const SITE_URL = "https://dfwsc.com";
 export const SITE_NAME = "DFW Software Consulting";
 export const THEME_COLOR = "#2c6daf";
@@ -17,7 +19,7 @@ const privatePage = (title) => ({
   indexable: false,
 });
 
-/** Routes that are crawlable and appear in the sitemap. */
+/** Public, prerendered routes. Only indexable entries appear in the sitemap. */
 export const PUBLIC_ROUTES = {
   "/": publicPage(
     `Custom Software & Web Development in Dallas–Fort Worth | ${SITE_NAME}`,
@@ -35,7 +37,29 @@ export const PUBLIC_ROUTES = {
     `Privacy Policy | ${SITE_NAME}`,
     "How DFW Software Consulting handles your information: what the contact form collects, how visit context is used, and what we never do. No analytics or tracking cookies."
   ),
+  ...Object.fromEntries(
+    Array.from(resourcePages, ([path, page]) => {
+      const label =
+        page.kind === "category"
+          ? `${page.name} Resources`
+          : page.kind === "tool"
+            ? `${page.name} Developer Guide`
+            : page.name;
+      return [
+        path,
+        {
+          ...publicPage(`${label} | ${SITE_NAME}`, page.description),
+          indexable: page.indexable,
+          ...(page.indexable ? {} : { robots: "noindex,follow" }),
+        },
+      ];
+    })
+  ),
 };
+
+export const INDEXABLE_PATHS = Object.keys(PUBLIC_ROUTES).filter(
+  (path) => PUBLIC_ROUTES[path].indexable
+);
 
 /** Portal and utility routes: served as the SPA shell and kept out of search indexes. */
 const PRIVATE_ROUTES = {
@@ -69,7 +93,12 @@ export function normalizePath(pathname) {
 /** The metadata for a pathname, or the (noindex) not-found metadata for unknown paths. */
 export function resolveMeta(pathname) {
   const path = normalizePath(pathname);
-  return PUBLIC_ROUTES[path] ?? PRIVATE_ROUTES[path] ?? NOT_FOUND_META;
+  const resourcePath = path === RESOURCE_INDEX || path.startsWith(`${RESOURCE_INDEX}/`);
+  return (
+    (resourcePath
+      ? PUBLIC_ROUTES[pathname.replace(/\/+$/, "")]
+      : (PUBLIC_ROUTES[path] ?? PRIVATE_ROUTES[path])) ?? NOT_FOUND_META
+  );
 }
 
 export function canonicalUrl(pathname) {

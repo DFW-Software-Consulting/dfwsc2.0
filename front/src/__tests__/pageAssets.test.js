@@ -11,6 +11,10 @@ const manifest = {
   "_shared.js": { file: "assets/Shared.js", css: ["assets/Shared.css"] },
   "index.html": { file: "assets/index.js", css: ["assets/index.css"] },
   "src/pages/Privacy.jsx": { file: "assets/Privacy.js" },
+  "src/pages/Resources.jsx": {
+    file: "assets/Resources.js",
+    css: ["assets/Resources.css"],
+  },
 };
 const template = '<link rel="stylesheet" href="/assets/index.css"><script src="/assets/index.js">';
 
@@ -18,6 +22,12 @@ describe("pageAssets", () => {
   it("maps paths to page modules", () => {
     expect(pageKey("/")).toBe("src/pages/Home.jsx");
     expect(pageKey("/team")).toBe("src/pages/Team.jsx");
+  });
+
+  it("preloads and styles a nested tool page from the resources chunk", () => {
+    const links = pageAssets(manifest, "/resources/tool/postgresql", template);
+    expect(links).toContain('rel="stylesheet" crossorigin href="/assets/Resources.css"');
+    expect(links).toContain('rel="modulepreload" crossorigin href="/assets/Resources.js"');
   });
 
   it("links page and shared CSS, then preloads JS, after the template's own links", () => {

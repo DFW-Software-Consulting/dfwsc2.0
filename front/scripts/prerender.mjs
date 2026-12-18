@@ -1,12 +1,20 @@
 // Post-build step: renders the marketing routes to static HTML, writes the SPA shell and
 // 404 page, and generates sitemap.xml. Called by the prerender plugin in vite.config.js
 // after the client build and the `--ssr` build of src/entry-server.jsx.
-import { readFile, rm, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { fileFor } from "../src/seo/meta.js";
+import { canonicalUrl, fileFor, INDEXABLE_PATHS } from "../src/seo/meta.js";
 import { pageAssets } from "./page-assets.mjs";
 import { verifyBuild } from "./verify-build.mjs";
+
+export function renderSitemap() {
+  // lastmod is left out on purpose: build time says nothing about when a page changed.
+  const urls = INDEXABLE_PATHS
+    .map((path) => `  <url>\n    <loc>${canonicalUrl(path)}</loc>\n  </url>`)
+    .join("\n");
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`;
+}
 
 /** `clientDir`: the client build output; `serverDir`: the `--ssr` build output. */
 export async function prerender({ clientDir, serverDir }) {
@@ -15,7 +23,7 @@ export async function prerender({ clientDir, serverDir }) {
   const HEAD_MARKER = "<!--seo-head-->";
   const ROOT_MARKER = '<div id="root"></div>';
 
-  const { render, renderHead, NOT_FOUND_META, PUBLIC_ROUTES, SHELL_META, SITE_URL } = await import(
+  const { render, renderHead, NOT_FOUND_META, PUBLIC_ROUTES, SHELL_META } = await import(
     serverEntry
   );
 
@@ -45,23 +53,23 @@ export async function prerender({ clientDir, serverDir }) {
     fill(renderHead(NOT_FOUND_META, "/404"), await render("/404"))
   );
 
-  for (const path of Object.keys(PUBLIC_ROUTES)) {
+  const dirs = new Set([clientDir]);
+  for (const [path, page] of Object.entries(PUBLIC_ROUTES)) {
+    const file = join(clientDir, fileFor(path));
+    const dir = dirname(file);
+    if (!dirs.has(dir)) {
+      await mkdir(dir, { recursive: true });
+      dirs.add(dir);
+    }
     const html = fill(
-      renderHead(PUBLIC_ROUTES[path], path, { jsonLd: true }),
+      renderHead(page, path, { jsonLd: page.indexable }),
       await render(path),
       pageLinks(path)
     );
-    await writeFile(join(clientDir, fileFor(path)), html);
+    await writeFile(file, html);
   }
 
-  // lastmod is left out on purpose: build time says nothing about when a page changed.
-  const urls = Object.keys(PUBLIC_ROUTES)
-    .map((path) => `  <url>\n    <loc>${SITE_URL}${path}</loc>\n  </url>`)
-    .join("\n");
-  await writeFile(
-    join(clientDir, "sitemap.xml"),
-    `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`
-  );
+  await writeFile(join(clientDir, "sitemap.xml"), renderSitemap());
 
   process.stdout.write(`Prerendered ${Object.keys(PUBLIC_ROUTES).length} routes, spa.html, 404.html, sitemap.xml` + "\n");
 

@@ -32,6 +32,10 @@ describe("Navbar mobile menu", () => {
     const menu = document.getElementById("mobile-menu");
     expect(menu).toHaveAccessibleName("Main");
     expect(within(menu).getByRole("link", { name: "Pricing" })).toBeInTheDocument();
+    expect(within(menu).getByRole("link", { name: "Developer resources" })).toHaveAttribute(
+      "href",
+      "/resources"
+    );
 
     await user.keyboard("{Escape}");
 

@@ -1,7 +1,9 @@
 // Head links for a prerendered page's lazy chunk, built from the Vite build manifest.
+import { resourcePages } from "../src/content/resources.js";
 
 /** Manifest key of the page module a public path renders: "/" -> Home, "/team" -> Team. */
 export function pageKey(path) {
+  if (resourcePages.has(path)) return "src/pages/Resources.jsx";
   return `src/pages/${path === "/" ? "Home" : path[1].toUpperCase() + path.slice(2)}.jsx`;
 }
 

@@ -1,14 +1,18 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { renderSitemap } from "../../scripts/prerender.mjs";
 import { faqItems, hostingPlans } from "../content/pricing.js";
+import { resourcePages, resourcesByCategory } from "../content/resources.js";
 import { teamMembers } from "../content/team.js";
+import { render } from "../entry-server.jsx";
 import { routes } from "../routes.js";
 import { applyHead, buildHead } from "../seo/head.js";
 import { buildJsonLd } from "../seo/jsonld.js";
 import {
   canonicalUrl,
+  INDEXABLE_PATHS,
   NOT_FOUND_META,
   normalizePath,
   PRIVATE_PATHS,
@@ -16,6 +20,15 @@ import {
   resolveMeta,
 } from "../seo/meta.js";
 import { renderHead } from "../seo/render.js";
+
+vi.mock(import("../content/resourceEntries.js"), async (importOriginal) => {
+  const { resourceEntries } = await importOriginal();
+  return {
+    resourceEntries: resourceEntries.map((entry) =>
+      entry.slug === "resend" ? { ...entry, status: "draft" } : entry
+    ),
+  };
+});
 
 const tag = (head, selector) => head.tags.find((t) => `${t.tag}` && matches(t, selector));
 const matches = ({ tag: name, attrs }, selector) =>
@@ -26,12 +39,36 @@ const matches = ({ tag: name, attrs }, selector) =>
 describe("route metadata", () => {
   it("gives every public route a keyword-bearing title and a description of sensible length", () => {
     for (const [path, page] of Object.entries(PUBLIC_ROUTES)) {
-      expect(page.indexable, path).toBe(true);
       expect(page.title, path).toContain("DFW Software Consulting");
       expect(page.description.length, path).toBeGreaterThan(100);
       expect(page.description.length, path).toBeLessThanOrEqual(170);
     }
     expect(PUBLIC_ROUTES["/"].title).toMatch(/Dallas–Fort Worth/);
+  });
+
+  it("indexes legacy pages, the resource directory, tools and only populated categories", () => {
+    const meaningfulPaths = Object.keys(PUBLIC_ROUTES).filter((path) => {
+      const page = resourcePages.get(path);
+      return page?.kind !== "category" || resourcesByCategory.get(page.slug).length > 0;
+    });
+    expect(INDEXABLE_PATHS).toEqual(meaningfulPaths);
+  });
+
+  it("renders an empty category as a public noindex page and omits it from the sitemap", async () => {
+    const path = "/resources/category/email";
+    const meta = resolveMeta(path);
+    expect(PUBLIC_ROUTES[path]).toBe(meta);
+    expect(meta).not.toBe(NOT_FOUND_META);
+    expect(meta.indexable).toBe(false);
+    expect(INDEXABLE_PATHS).not.toContain(path);
+    const html = await render(path);
+    expect(html).toContain("<h1>Email Services</h1>");
+    expect(html).toContain("No resources in this category yet.");
+    expect(renderHead(meta, path)).toContain('name="robots" content="noindex,follow"');
+    const sitemap = renderSitemap();
+    expect(sitemap).not.toContain(`<loc>${canonicalUrl(path)}</loc>`);
+    expect(sitemap).toContain("<loc>https://dfwsc.com/resources/category/databases</loc>");
+    expect(resolveMeta("/resources/tool/resend")).toBe(NOT_FOUND_META);
   });
 
   it("keeps portal routes and unknown paths out of the index", () => {
@@ -195,10 +232,10 @@ describe("nginx.conf stays in step with the route config", () => {
     expect(alternation.split("|").sort()).toEqual(PRIVATE_PATHS.map((p) => p.slice(1)).sort());
   });
 
-  it("serves every prerendered page at its clean URL", () => {
+  it("serves the legacy marketing pages at their clean URLs", () => {
     const [, alternation] = conf.match(/location ~ \^\/\(([^)]*)\)\$ \{\s*try_files \/\$1\.html/);
     const expected = Object.keys(PUBLIC_ROUTES)
-      .filter((p) => p !== "/")
+      .filter((p) => p !== "/" && !resourcePages.has(p))
       .map((p) => p.slice(1));
     expect(alternation.split("|").sort()).toEqual(expected.sort());
   });
@@ -213,17 +250,19 @@ describe("nginx.conf stays in step with the route config", () => {
     expect(Object.keys(PUBLIC_ROUTES)).not.toContain("/docs");
   });
 
-  it("redirects the trailing-slash form of every prerendered page to its clean URL", () => {
+  it("redirects the trailing-slash forms of the legacy marketing pages", () => {
     const [, alternation] = conf.match(/location ~ \^\/\(([^)]*)\)\/\$ \{\s*return 301 \/\$1/);
     const expected = Object.keys(PUBLIC_ROUTES)
-      .filter((p) => p !== "/")
+      .filter((p) => p !== "/" && !resourcePages.has(p))
       .map((p) => p.slice(1));
     expect(alternation.split("|").sort()).toEqual(expected.sort());
   });
 
-  it("hides every prerendered file behind its clean URL (internal)", () => {
+  it("keeps the legacy marketing and portal HTML files internal", () => {
     const [, alternation] = conf.match(/location ~ \^\/\(([^)]*)\)\\\.html\$ \{\s*internal;/);
-    const pages = Object.keys(PUBLIC_ROUTES).map((p) => (p === "/" ? "index" : p.slice(1)));
+    const pages = Object.keys(PUBLIC_ROUTES)
+      .filter((p) => !resourcePages.has(p))
+      .map((p) => (p === "/" ? "index" : p.slice(1)));
     expect(alternation.split("|").sort()).toEqual([...pages, "spa", "404"].sort());
   });
 
