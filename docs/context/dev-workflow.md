@@ -20,7 +20,7 @@ Active only after `npm install` at the root of the checkout. A fresh worktree ha
 `CLAUDE.md`, `.claude/CLAUDE.md`, `AGENTS.md`, `Qwen.md`, `Gemini.md` must be byte-identical (pre-commit, pre-push and CI `docs-sync` all check). Edit `CLAUDE.md`, then copy it to the others (command in `CLAUDE.md`, helper `.claude/sync-docs.sh`).
 
 ## CI (`.github/workflows/ci.yml`)
-Jobs: lint, typecheck, test (Postgres 17, migrate, coverage), build, prod-compose-build, secrets, commitlint, source-guards, docs-sync, fallow (dead-code, baselines in `fallow-baselines/`). Dependency audits are non-blocking. An advisory review workflow also runs on PRs and never fails them.
+Jobs: lint, typecheck, test (Postgres 17, migrate, coverage), build, prod-compose-build, secrets, commitlint, source-guards, docs-sync, fallow (dead-code, baselines in `fallow-baselines/`). Dependency audits are non-blocking.
 
 ## Gotchas
 - A gitignored `backend/.env` is read during tests (`backend/src/lib/env.ts`) and leaks variables that `vitest.config.ts` does not pin; delete it if auth rate-limit tests fail. Use the root `.env` for dev.
