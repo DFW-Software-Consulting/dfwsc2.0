@@ -1,5 +1,12 @@
 # Error log
+
 Entries go newest first.
+
+## Production backend image build hits `/app/node_modules` EACCES
+- Signature: `npm ci` fails in `backend/Dockerfile` with `EACCES: permission denied, rmdir '/app/node_modules/.bin'` under `node:24-alpine`.
+- Cause: the mutable base image defaulted to UID 1000 (`node`), while `/app` and copied dependency files were root-owned during build.
+- Fix: explicitly set `USER root` in both the `builder` and `production` stages before dependency installation/build steps; keep `USER node` for the production runtime.
+- Date: 2026-12-20
 
 ## Resource search reverts a middle edit and moves the caret
 - Signature: Resource search restores the previous query before the URL update commits.

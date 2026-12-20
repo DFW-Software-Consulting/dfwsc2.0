@@ -3,6 +3,7 @@ WORKDIR /app
 
 FROM base AS builder
 ENV NODE_ENV=development
+USER root
 
 COPY package*.json ./
 RUN npm ci
@@ -17,6 +18,7 @@ RUN npm run build:server
 FROM base AS production
 ENV NODE_ENV=production
 WORKDIR /app
+USER root
 
 COPY package*.json ./
 RUN npm ci --omit=dev
