@@ -133,7 +133,7 @@ Runs on pull requests and on pushes to `main`; a newer run on the same ref cance
 | `docs-sync` | `AGENTS.md`, `Qwen.md`, `Gemini.md`, `.claude/CLAUDE.md` equal `CLAUDE.md`. |
 | `fallow` | `fallow@2.104.0 dead-code` for `backend` and `front` against `fallow-baselines/*.json`; fails on new dead code, circular dependencies or unresolved imports beyond the baseline. To refresh a baseline after cleanup, run the command in the comment above the job with `--save-baseline`. |
 
-`.github/workflows/opencode-review.yml` posts an automated review comment on non-draft same-repo pull requests. It is advisory: every step is `continue-on-error`, so it never fails a pull request. Dependabot (`.github/dependabot.yml`) opens monthly npm, Docker and compose update pull requests.
+Dependabot (`.github/dependabot.yml`) opens monthly npm, Docker and compose update pull requests.
 
 The pre-push hook runs the root `npm run lint` (Biome only), while CI also runs `npx eslint src` in `front/`. Run `cd front && npm run lint` before pushing frontend changes to catch ESLint failures locally.
 
