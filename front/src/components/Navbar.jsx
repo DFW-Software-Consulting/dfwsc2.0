@@ -9,6 +9,7 @@ const navItems = [
   { type: "scroll", id: "values", label: "Values" },
   { type: "link", href: "/pricing", label: "Pricing" },
   { type: "route", href: "/team", label: "Our team" },
+  { type: "route", href: "/resources", label: "Developer resources" },
 ];
 
 function ThemeToggle({ theme, toggleTheme, mobile = false }) {
@@ -123,17 +124,17 @@ export default function Navbar() {
 
   return (
     <header className="sticky top-0 z-50 border-b border-line bg-page/90 backdrop-blur-xl transition-colors duration-300">
-      <div className="page-wrap relative flex h-20 items-center justify-between gap-6">
+      <div className="page-wrap relative flex h-20 items-center justify-between gap-2 xl:gap-6">
         <Link
           to="/"
           onClick={handleLogoClick}
           className="group relative inline-flex items-center gap-3 cursor-pointer transition-all duration-300 hover:brightness-110"
         >
           <div className="absolute -inset-2 rounded-xl bg-brand-500/10 blur-xl transition-opacity opacity-0 group-hover:opacity-100" />
-          <Logo />
+          <Logo className="max-[360px]:[&>span]:text-[10px]" />
         </Link>
 
-        <nav aria-label="Main" className="hidden items-center gap-3 text-sm font-medium lg:flex">
+        <nav aria-label="Main" className="hidden items-center gap-3 text-sm font-medium xl:flex">
           {navItems.map((item) => {
             if (item.type === "scroll") {
               return (
@@ -163,7 +164,7 @@ export default function Navbar() {
           })}
         </nav>
 
-        <div className="hidden items-center gap-4 lg:flex">
+        <div className="hidden items-center gap-4 xl:flex">
           <ThemeToggle theme={theme} toggleTheme={toggleTheme} />
           <Link
             to="/"
@@ -174,7 +175,7 @@ export default function Navbar() {
           </Link>
         </div>
 
-        <div className="flex items-center gap-4 lg:hidden">
+        <div className="flex items-center gap-2 xl:hidden">
           <ThemeToggle theme={theme} toggleTheme={toggleTheme} />
           <button
             ref={menuButtonRef}
@@ -210,7 +211,7 @@ export default function Navbar() {
         <nav
           id="mobile-menu"
           aria-label="Main"
-          className="border-t border-line bg-page/95 lg:hidden transition-colors duration-300"
+          className="border-t border-line bg-page/95 xl:hidden transition-colors duration-300"
         >
           <div className="page-wrap flex flex-col gap-3 py-6 text-sm font-medium">
             {navItems.map((item) => {

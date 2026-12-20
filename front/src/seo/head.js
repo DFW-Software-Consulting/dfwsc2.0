@@ -4,9 +4,10 @@ const meta = (key, value, content) => ({ tag: "meta", attrs: { [key]: value, con
 
 /**
  * The managed head tags for a page, as `{ tag, attrs }`. Indexable pages get a canonical
- * and og/twitter URLs; every other page gets `robots: noindex, nofollow` instead.
+ * and og/twitter URLs. A robots override can keep a filtered view out of the index
+ * while retaining its clean canonical.
  */
-export function buildHead(page, pathname) {
+export function buildHead(page, pathname, robots = page.robots) {
   const { title, description, indexable } = page;
   const url = indexable ? canonicalUrl(pathname) : null;
   const tags = [
@@ -28,9 +29,8 @@ export function buildHead(page, pathname) {
       meta("property", "og:url", url),
       meta("name", "twitter:url", url)
     );
-  } else {
-    tags.push(meta("name", "robots", "noindex,nofollow"));
   }
+  if (robots || !indexable) tags.push(meta("name", "robots", robots ?? "noindex,nofollow"));
   return { title, tags };
 }
 

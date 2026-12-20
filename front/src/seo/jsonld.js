@@ -1,9 +1,16 @@
 import { faqItems, hostingPlans, retainer } from "../content/pricing.js";
+import {
+  resourceBreadcrumbs,
+  resourcePages,
+  resources,
+  resourcesByCategory,
+  toolPath,
+} from "../content/resources.js";
 import { teamMembers } from "../content/team.js";
-import { normalizePath, OG_IMAGE, SITE_NAME, SITE_URL } from "./meta.js";
+import { canonicalUrl, normalizePath, OG_IMAGE, SITE_NAME, SITE_URL } from "./meta.js";
 
 // Structured data, built only from facts that already exist on the site (contact details,
-// plans, FAQ and team data). Build-time only: nothing here ships in the client bundle.
+// plans, FAQ, team and catalog data).
 
 const ORGANIZATION_ID = `${SITE_URL}/#organization`;
 const WEBSITE_ID = `${SITE_URL}/#website`;
@@ -108,12 +115,69 @@ function teamPage() {
 
 const PAGES = { "/pricing": pricingPage, "/team": teamPage };
 
+function resourcePage(path) {
+  const page = resourcePages.get(path);
+  if (!page?.indexable) return undefined;
+
+  const url = canonicalUrl(path);
+  const breadcrumb = {
+    "@type": "BreadcrumbList",
+    "@id": `${url}#breadcrumbs`,
+    itemListElement: resourceBreadcrumbs(path, page).map((crumb, i) => ({
+      "@type": "ListItem",
+      position: i + 1,
+      name: crumb.name,
+      item: canonicalUrl(crumb.path),
+    })),
+  };
+  const common = {
+    url,
+    name: page.name,
+    description: page.description,
+    isPartOf: { "@id": WEBSITE_ID },
+    breadcrumb: { "@id": breadcrumb["@id"] },
+  };
+  if (page.kind === "tool") {
+    return {
+      nodes: [
+        breadcrumb,
+        {
+          "@type": "WebPage",
+          ...common,
+          about: { "@type": "Thing", name: page.name, url: page.website },
+        },
+      ],
+    };
+  }
+
+  const items = page.kind === "category" ? resourcesByCategory.get(page.slug) : resources;
+  return {
+    nodes: [
+      breadcrumb,
+      {
+        "@type": "CollectionPage",
+        ...common,
+        mainEntity: {
+          "@type": "ItemList",
+          itemListElement: items.map((tool, i) => ({
+            "@type": "ListItem",
+            position: i + 1,
+            name: tool.name,
+            url: canonicalUrl(toolPath(tool.slug)),
+          })),
+        },
+      },
+    ],
+  };
+}
+
 /**
  * The JSON-LD document for an indexable path: the organisation (extended with the page's
  * own properties, so it stays a single node) and website, plus the page's other nodes.
  */
 export function buildJsonLd(pathname) {
-  const page = PAGES[normalizePath(pathname)]?.();
+  const path = normalizePath(pathname);
+  const page = PAGES[path]?.() ?? resourcePage(path);
   return {
     "@context": "https://schema.org",
     "@graph": [{ ...organization, ...page?.organization }, website, ...(page?.nodes ?? [])],

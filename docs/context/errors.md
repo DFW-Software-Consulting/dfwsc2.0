@@ -1,5 +1,50 @@
 # Error log
+
 Entries go newest first.
+
+## Production backend image build hits `/app/node_modules` EACCES
+- Signature: `npm ci` fails in `backend/Dockerfile` with `EACCES: permission denied, rmdir '/app/node_modules/.bin'` under `node:24-alpine`.
+- Cause: the local `node:24-alpine` tag had been overwritten by an earlier app image: `docker-compose.dev.yml` names the built API image `node:24-alpine`. That effective image defaulted to UID 1000 (`node`), while `/app` and copied dependency files were root-owned during build. The official `node:24-alpine` base itself has no `USER` instruction.
+- Fix: explicitly set `USER root` in both the `builder` and `production` stages before dependency installation/build steps; keep `USER node` for the production runtime.
+- Status: fixed
+- Recovery: refresh the official base with `docker pull node:24-alpine`, or build with `--pull` so the build does not use an overwritten local tag.
+- Date: 2026-12-20
+
+## Resource search reverts a middle edit and moves the caret
+- Signature: Resource search restores the previous query before the URL update commits.
+- Cause: The controlled input depended on a router transition to update its value.
+- Fix: Update the input immediately and reconcile it with changes to the URL query.
+- Guard: `resources.test.jsx` checks the immediate value and caret, then Clear and Back.
+- Status: fixed
+- Date: 2026-12-18
+
+## Unpublishing the last category tool fails the metadata test
+- Signature: `seoMeta.test.js`: `/resources/category/email: expected false to be true`.
+- Cause: The test treated all public paths as indexable; an empty category is public but marked noindex.
+- Fix: Test public metadata separately from indexability; exercise an empty category's render, robots metadata and sitemap exclusion.
+- Status: fixed
+- Date: 2026-12-18
+
+## Straight-apostrophe resource search misses Let’s Encrypt
+- Signature: Searching for `Let's Encrypt` returns “No matching resources.”
+- Cause: Matching treated straight and curly apostrophes as distinct.
+- Fix: Normalize apostrophes in both the query and searchable text.
+- Status: fixed
+- Date: 2026-12-18
+
+## A resource Documentation link opens the About page
+- Signature: PostgreSQL or Git's Documentation button opens the same URL as its source citation.
+- Cause: The docs destination duplicated the About source.
+- Fix: Link the official docs separately and retain the About citations.
+- Status: fixed
+- Date: 2026-12-18
+
+## A resource page's meta description exceeds the supported length
+- Signature: `seoMeta.test.js` “gives every public route a keyword-bearing title and a description of sensible length”
+- Cause: The category intro also supplies its meta description, and the original AI models intro was 174 characters.
+- Fix: Edit the duplicated intro at its source in `front/src/content/resourceCategories.js`; keep the useful guidance within the existing 101–170 character check.
+- Status: fixed
+- Date: 2026-12-18
 
 ## Contact sync integration test sees null baseline state (flaky)
 - Signature: `contact-stripe-sync.test.ts` ("an onboarding write racing a sync cycle", "onboarding rewrite windows") fails with `expected null to be '<hash>'` or `expected null to be an instance of Date`; 6 of 20 runs on a fast tmpfs database.

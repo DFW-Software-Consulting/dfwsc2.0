@@ -33,7 +33,12 @@ export default function App() {
           >
             <Routes location={location}>
               {routes.map((route) => (
-                <Route key={route.path} path={route.path} element={<route.Page />} />
+                <Route
+                  key={route.path}
+                  path={route.path}
+                  caseSensitive={route.caseSensitive}
+                  element={<route.Page />}
+                />
               ))}
             </Routes>
           </Suspense>
