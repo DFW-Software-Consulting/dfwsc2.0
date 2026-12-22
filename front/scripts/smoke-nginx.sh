@@ -253,6 +253,20 @@ for path in /robots.txt /sitemap.xml /llms.txt /favicon.ico; do
   expect_status "$path" 200
 done
 
+# --- Files under /.well-known/ ---
+# The build ships none, so put one of each kind into the running container: a normal file
+# is served, a dot-file gets the tiny 404 even though it exists.
+docker exec -u 0 "$name" sh -c 'mkdir -p /usr/share/nginx/html/.well-known
+  echo "Contact: mailto:security@example.com" >/usr/share/nginx/html/.well-known/security.txt
+  echo "SMOKE=1" >/usr/share/nginx/html/.well-known/.env'
+request /.well-known/security.txt
+expect_status /.well-known/security.txt 200
+[ "$(sha <"$tmp/b")" = "$(file_sha /.well-known/security.txt)" ] || fail "/.well-known/security.txt: body differs"
+request /.well-known/.env
+expect_status "existing /.well-known/.env" 404
+[ "$(size)" -le 32 ] || fail "existing /.well-known/.env: body is $(size) bytes, want at most 32"
+expect_header "existing /.well-known/.env" content-type "text/plain; charset=utf-8"
+
 # --- Health check endpoint ---
 # The access log is written per request; a logged sentinel request marks when it has caught up.
 sleep 1

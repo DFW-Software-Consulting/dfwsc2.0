@@ -118,6 +118,12 @@ describe("verifyAssets", () => {
     await expect(verifyAssets(dir, BUDGETS)).rejects.toThrow("carries the resources catalog");
   });
 
+  it("fails when a budgeted page's HTML is missing", async () => {
+    const dir = await assetDir();
+    await rm(join(dir, "pricing.html"));
+    await expect(verifyAssets(dir, BUDGETS)).rejects.toThrow("pricing.html");
+  });
+
   it("fails when there is no three.js chunk to measure", async () => {
     const dir = await assetDir();
     await rm(join(dir, "assets", "sceneStage-a.js"));

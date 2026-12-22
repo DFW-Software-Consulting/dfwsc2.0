@@ -90,7 +90,7 @@ The Dockerfiles are the source of truth; they are not copied here because the co
 
 `front/nginx.conf` is rendered at build time (`__ANALYTICS_ORIGIN__` replaced) and does the following:
 
-- **Prerendered marketing pages**: `/`, `/pricing`, `/team` and `/privacy` are served from the files the build prerenders (`index.html`, `pricing.html`, `team.html`, `privacy.html`). A trailing slash on the last three redirects (301) to the clean path. Keep this list in sync with `PUBLIC_ROUTES` in `front/src/seo/meta.js`.
+- **Prerendered marketing pages**: `/`, `/pricing`, `/team` and `/privacy` are served from the files the build prerenders (`index.html`, `pricing.html`, `team.html`, `privacy.html`). A trailing slash on the last three redirects (301) to the clean path. Keep this list in sync with `STATIC_ROUTES` in `front/src/seo/site.js`.
 - **Client-rendered routes**: `/admin`, `/demos`, `/onboard`, `/payment-success`, `/payment-cancel`, `/onboarding-success`, `/regenerate-key` and `/request-key-regeneration` get the SPA shell `spa.html`, sent with `X-Robots-Tag: noindex, nofollow`.
 - **Real 404s**: any other path that is not a real file returns status 404, not the app. Extension-less and `.html` paths get the `404.html` page with `noindex`; paths with another file extension and dot-segments (except under `/.well-known/`), as well as direct `.gz`/`.br` requests, get a short plain-text body. Static files such as `robots.txt`, `sitemap.xml` and `llms.txt` are served as files.
 - **`/docs`**: `/docs` and `/docs.html` redirect (301) to a Nextcloud Collective page on `cloud.dfwsc.com`.
