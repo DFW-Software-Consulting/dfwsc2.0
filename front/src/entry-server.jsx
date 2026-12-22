@@ -3,10 +3,13 @@ import { QueryClient } from "@tanstack/react-query";
 import { renderToPipeableStream } from "react-dom/server";
 import { StaticRouter } from "react-router-dom";
 import App from "./App.jsx";
+// The same file styles/fonts.css loads; exported so the prerender can preload it.
+import FONT_URL from "./assets/fonts/inter-latin-wght-normal.woff2?url";
 import Root from "./Root.jsx";
 
 export { NOT_FOUND_META, PUBLIC_ROUTES, SHELL_META, SITE_URL } from "./seo/meta.js";
 export { renderHead } from "./seo/render.js";
+export { FONT_URL };
 
 /**
  * Render the app at `url` to an HTML string. Waits for every lazy route module so the

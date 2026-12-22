@@ -7,7 +7,7 @@ React 18 + Vite 8 + react-router-dom 7 in `front/`. Long guide: [docs/FRONTEND.m
 - `front/src/entry-server.jsx`: prerender entry, same `Root` + `App` under `StaticRouter` (see [frontend-prerender-seo.md](frontend-prerender-seo.md)).
 - `front/src/Root.jsx`: providers shared by both entries: `ErrorBoundary`, `QueryClientProvider`, `ThemeProvider`, `AuthProvider`.
 - `front/src/App.jsx`: `<Seo />`, `Analytics`, `RouteTracker`, `Navbar`, `Footer`, and one `Suspense` around `<Routes>` built from the table.
-- `front/src/routes.js`: the only route table (`preloadRoute(pathname)` loads a page chunk). Every page is `lazyPage(() => import(...))`; the last entry `*` is NotFound.
+- `front/src/routes.js`: the only route table (`preloadRoute(pathname)` loads a page chunk). Every page is `lazyPage(() => import(...))`; the last entry `*` is NotFound. The resource directory is one `/resources/*` route; `pages/Resources.jsx` renders NotFound for a slug the catalog does not have, so the route table (and the entry chunk) does not grow with listings. `Resources.preloadFor` also loads NotFound for unknown slugs, so the server's not-found HTML hydrates without suspending; a page that lazy-loads something its prerendered HTML contains needs the same.
 
 ## Pages by kind
 - Marketing (prerendered): `Home`, `Pricing`, `Team`, `Privacy`, and the `Resources` directory, category guides and tool pages.
@@ -20,7 +20,7 @@ React 18 + Vite 8 + react-router-dom 7 in `front/`. Long guide: [docs/FRONTEND.m
 - `front/src/hooks/*.js`: TanStack Query hooks, one file per area. Queries read `token` from `useAuth()` and set `enabled: !!token`; mutations invalidate by `queryKey[0]` (see `hooks/useGroups.js`). List responses go through `hooks/withPagination.js`.
 - `front/src/contexts/AuthContext.jsx`: admin JWT lives in memory only (React state, no storage). `logout` also clears the query cache. `utils/queryClient.js` calls it on any 401 through `authLogoutRef`.
 - `ThemeContext.jsx`: light/dark class on `<html>`; must match `public/theme-init.js`.
-- `front/src/content/`: editorial page data, including `resourceCategories.js` and `resourceEntries.js`. `resources.js` supplies route paths, category membership, and client-side search. Resource filters are shareable through the directory's query string and apply after hydration. Search accepts straight and curly apostrophes; editing in the middle keeps the caret in place, and the query follows Back and Clear. The directory fetches no service and adds no tracking.
+- `front/src/content/`: editorial page data, including `resourceCategories.js` and `resourceEntries.js`. `resources.js` supplies page paths (import it only from the `/resources` chunk or build code; `resourcePaths.js` is the light module for everything else), category membership, and client-side search. Resource filters are shareable through the directory's query string and apply after hydration. Search accepts straight and curly apostrophes; editing in the middle keeps the caret in place, and the query follows Back and Clear. The directory fetches no service and adds no tracking.
 - Config: there is no runtime config in the browser. `VITE_API_URL`, `VITE_ANALYTICS_SRC`, `VITE_ANALYTICS_DOMAIN` are inlined at build (`envDir` is the repo root; Docker passes build args). Changing one means a rebuild.
 
 ## Editing the developer resource directory

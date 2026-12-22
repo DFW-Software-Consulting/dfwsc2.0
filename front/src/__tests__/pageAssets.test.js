@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { pageAssets, pageKey } from "../../scripts/page-assets.mjs";
+import { fontPreload, pageAssets, pageKey } from "../../scripts/page-assets.mjs";
 
 const manifest = {
   "src/pages/Pricing.jsx": {
@@ -60,5 +60,17 @@ describe("pageAssets", () => {
 
   it("throws when the manifest has no entry for the page", () => {
     expect(() => pageAssets(manifest, "/team", template)).toThrow("src/pages/Team.jsx");
+  });
+});
+
+describe("fontPreload", () => {
+  it("preloads the built font file as a cross-origin font", () => {
+    expect(fontPreload("/assets/inter-latin-wght-normal-abc.woff2")).toBe(
+      '<link rel="preload" as="font" type="font/woff2" crossorigin href="/assets/inter-latin-wght-normal-abc.woff2" />'
+    );
+  });
+
+  it("throws when the build has no font URL", () => {
+    expect(() => fontPreload(undefined)).toThrow("Not a built woff2 URL");
   });
 });

@@ -123,7 +123,7 @@ function DemoCard({ demo }) {
   );
 }
 
-// Unlisted: not in the nav, footer or sitemap, and served noindex (see PRIVATE_ROUTES in seo/meta.js).
+// Unlisted: not in the nav, footer or sitemap, and served noindex (see PRIVATE_ROUTES in seo/site.js).
 export default function Demos() {
   return (
     <div className="studio studio-page">

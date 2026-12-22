@@ -8,11 +8,7 @@ import { preloadRoute } from "./routes.js";
 import { handlePreloadError } from "./utils/preloadRecovery.js";
 import { createQueryClient } from "./utils/queryClient.js";
 import { initVisitContext } from "./utils/visitContext.js";
-import "@fontsource/inter/latin-400.css";
-import "@fontsource/inter/latin-500.css";
-import "@fontsource/inter/latin-600.css";
-import "@fontsource/inter/latin-700.css";
-import "@fontsource/inter/latin-800.css";
+import "./styles/fonts.css";
 import "./index.css";
 
 window.addEventListener("vite:preloadError", handlePreloadError);

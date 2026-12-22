@@ -1,6 +1,15 @@
 // Head links for a prerendered page's lazy chunk, built from the Vite build manifest.
 import { resourcePages } from "../src/content/resources.js";
 
+/**
+ * Preload for the Inter file, which the browser would otherwise only discover once the CSS
+ * is parsed. Fonts are fetched in CORS mode, so without `crossorigin` it is downloaded twice.
+ */
+export function fontPreload(url) {
+  if (!url?.endsWith(".woff2")) throw new Error(`Not a built woff2 URL to preload: ${url}`);
+  return `<link rel="preload" as="font" type="font/woff2" crossorigin href="${url}" />`;
+}
+
 /** Manifest key of the page module a public path renders: "/" -> Home, "/team" -> Team. */
 export function pageKey(path) {
   if (resourcePages.has(path)) return "src/pages/Resources.jsx";

@@ -8,6 +8,7 @@ import { createElement, lazy } from "react";
 // hydrating a prerendered page; once it has resolved the page renders directly instead of
 // through `lazy`, which would suspend for a tick and leave the Suspense boundary
 // dehydrated, where any other update (e.g. the stored theme) forces it to client-render.
+// A page that needs more than its own module for some URLs sets `preloadFor(pathname)` on itself.
 export function lazyPage(load) {
   const Lazy = lazy(() => load().then((mod) => mod ?? new Promise(() => {})));
   let loaded = null;
@@ -15,9 +16,12 @@ export function lazyPage(load) {
   function Page(props) {
     return createElement(loaded ?? Lazy, props);
   }
-  Page.preload = () =>
-    load().then((mod) => {
-      if (mod) loaded = mod.default;
+  Page.preload = (pathname) =>
+    load().then(async (mod) => {
+      if (mod) {
+        await mod.default.preloadFor?.(pathname);
+        loaded = mod.default;
+      }
       return mod;
     });
   return Page;
