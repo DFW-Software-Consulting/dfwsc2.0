@@ -20,6 +20,8 @@ Vitest 5 + jsdom + Testing Library. Run from `front/`. Backend tests: [dev-workf
 - `interFont.test.js` reads the committed font, its manifest, `fonts.css` and every CSS/JSX file in `src` ([frontend-styles-motion.md](frontend-styles-motion.md)). Tailwind also scans `__tests__`, so a utility class name written in a test ends up in the site's CSS.
 - `prerender.test.jsx` calls `render()` from `entry-server.jsx` for each public path: no spinner, no inline script, an `<h1`. It does not run the Vite build. The build check itself is `node scripts/verify-build.mjs build-dist` after `npm run build` ([frontend-prerender-seo.md](frontend-prerender-seo.md)).
 
+- A test that needs a file from an installed package reads it from disk (`require.resolve` plus `readFileSync`, as in `interFont.test.js`), not through a `?raw` or other query import: the dead-code job runs without installed packages and cannot resolve one ([errors.md](errors.md), "Dead-code gate fails on GitHub but passes locally").
+
 ## Patterns to copy
 - API wrapper: `__tests__/api/groups.test.js`. `vi.mock("../../api/client", () => ({ apiFetch: vi.fn() }))`, import after the mock, assert the path and options.
 - Hook: `__tests__/useApiKey.test.jsx`. `vi.mock` the api module, `renderHook` with a `QueryClientProvider` wrapper (`mutations: { retry: false }`), drive with `act` and `waitFor`, assert idle, pending, success and error.

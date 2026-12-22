@@ -4,16 +4,18 @@
 // weight or OpenType feature it no longer has.
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { createRequire } from "node:module";
+import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { brotliDecompressSync } from "node:zlib";
-import packageCss from "@fontsource-variable/inter/wght.css?raw";
 import { describe, expect, it } from "vitest";
 import { BUDGETS } from "../../scripts/verify-build.mjs";
 
 const SRC = fileURLToPath(new URL("..", import.meta.url));
 const FONT = join(SRC, "assets/fonts/inter-latin-wght-normal");
-const UPSTREAM = join(SRC, "../node_modules/@fontsource-variable/inter");
+const require = createRequire(import.meta.url);
+// Resolved at run time: CI's dead-code job installs nothing and cannot follow a `?raw` import.
+const UPSTREAM = dirname(require.resolve("@fontsource-variable/inter/package.json"));
 const SOURCE = "files/inter-latin-wght-normal.woff2";
 const manifest = () => {
   const data = JSON.parse(readFileSync(`${FONT}.json`, "utf8"));
@@ -219,6 +221,7 @@ describe("Inter subset", () => {
     expect(css).toContain("font-display: swap;");
     // Same coverage as the source package: its latin unicode-range, and every code point of
     // its latin file, which names and punctuation typed into the portal rely on.
+    const packageCss = readFileSync(join(UPSTREAM, "wght.css"), "utf8");
     const latin = packageCss.split("/* inter-latin-wght-normal */")[1];
     const range = (text) => expand(text.match(/unicode-range:([^;]+);/)[1]);
     expect(range(css)).toEqual(range(latin));
