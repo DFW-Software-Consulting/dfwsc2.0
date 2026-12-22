@@ -188,6 +188,7 @@ Not forwarded by the compose file (only for the scripts' own tuning or one-off r
 | `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | `.env`, dev `db` service | Credentials of the local Postgres container (defaults `postgres` / `postgres` / `stripe_portal`). |
 | `POSTGRES_HOST`, `POSTGRES_PORT` | `docker-compose.dev.yml` | Used to build `DATABASE_URL` for the dev API container when `DATABASE_URL` is not set (defaults `db`, `5432`). |
 | `STRIPE_DEVICE_NAME` | `stripe-cli` service | Device name for `stripe listen` (default `dfwsc-dev`). |
+| `API_DEV_CPUS` | `docker-compose.dev.yml` | CPU limit of the dev `api` container (default `4.0`). Backend tests use one worker per CPU there, as far as the container's memory limit allows. Set it lower on a machine with fewer than 4 CPUs, because Docker refuses a limit above the host's CPU count. |
 | `MAILHOG_ENABLED` | dev stack (set to `true` by `docker-compose.base.yml`) | Listed in `.env.example` (commented); no code or test reads it. |
 | `ENV_EXAMPLE_PATH` | `docker-compose.dev.yml` | Path to the mounted `.env.example` for `backend/src/__tests__/env-example.test.ts`. |
 | `NODE_OPTIONS` | dev stack | Raises the Node heap and the HTTP header size limit (large localhost cookies otherwise cause 431). |

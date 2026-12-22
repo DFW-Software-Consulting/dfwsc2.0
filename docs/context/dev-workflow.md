@@ -20,10 +20,10 @@ Active only after `npm install` at the root of the checkout. A fresh worktree ha
 `CLAUDE.md`, `.claude/CLAUDE.md`, `AGENTS.md`, `Qwen.md`, `Gemini.md` must be byte-identical (pre-commit, pre-push and CI `docs-sync` all check). Edit `CLAUDE.md`, then copy it to the others (command in `CLAUDE.md`, helper `.claude/sync-docs.sh`).
 
 ## CI (`.github/workflows/ci.yml`)
-Jobs: lint, typecheck, test (Postgres 17, migrate, coverage), build, prod-compose-build, secrets, commitlint, source-guards, docs-sync, fallow (dead-code, baselines in `fallow-baselines/`). Dependency audits are non-blocking.
+Jobs: lint, typecheck, test (Postgres 17, migrate, coverage), build (needs lint and typecheck only, so a failing test does not skip it), prod-compose-build, secrets, commitlint, source-guards, docs-sync, fallow (dead-code, baselines in `fallow-baselines/`). Dependency audits are non-blocking.
 
 ## Gotchas
 - A gitignored `backend/.env` is read during tests (`backend/src/lib/env.ts`) and leaks variables that `vitest.config.ts` does not pin; delete it if auth rate-limit tests fail. Use the root `.env` for dev.
 - Run `npm ci` at root, `backend/` and `front/` in a new worktree before committing.
 - Large localhost cookies can give HTTP 431 from dev servers.
-- Backend tests run serially and need a real Postgres via `DATABASE_URL`.
+- Backend tests run their files in parallel (one database per worker) and need a real Postgres via `DATABASE_URL`; `TEST_WORKERS=1` runs serially. See [testing-backend.md](testing-backend.md).

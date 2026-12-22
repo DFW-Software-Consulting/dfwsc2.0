@@ -15,7 +15,11 @@ Commands, hooks and CI: [dev-workflow.md](dev-workflow.md). Failure history: [er
 - Nothing in the suite needs real Stripe, Nextcloud or Redis. `lib/rate-limit-redis-live.test.ts` registers only when `RATE_LIMIT_TEST_REDIS_URL` is set (CI has no Redis).
 
 ## Environment and DB
-- `fileParallelism: false`: files run one at a time because integration tests share one database and module-level state. Timeouts 30 s.
+- Test files run in parallel, each worker (pool id) on its own database `<name>_vitest_w<n>`, made from the one in `DATABASE_URL` by `helpers/parallel/global-setup.ts` and dropped at teardown. Cleanup drops only databases carrying the harness's `COMMENT ON DATABASE` mark. `helpers/parallel/setup-worker-database.ts` rewrites `DATABASE_URL` before the test file is imported. Files stay isolated (`isolate` default); `--no-isolate` breaks hundreds of tests. Timeouts 30 s.
+- Worker count (`helpers/parallel/resources.ts`, `plan.ts`): CPUs, limited by memory, capped by `MAX_TEST_WORKERS`; `TEST_WORKERS` overrides; `1` is the serial run on the original database. `TEST_WORKERS` is limited to `MAX_REQUESTED_WORKERS`. Serial, with a message: one worker's worth of resources, no `CREATEDB`, Postgres unreachable, another run holding the advisory lock, an unsupported URL or database name, or an unmarked worker-named database. Harness unit tests: `lib/parallel-plan.test.ts`, `lib/parallel-global-setup.test.ts`.
+- The dev `api` container gets 4 CPUs (`docker-compose.dev.yml`, `API_DEV_CPUS`); 2 GB carries 4 workers beside the dev server, so do not raise the CPUs without raising memory.
+- `integration/parallel-guard.test.ts` fails if the run is serial when more workers were requested and possible.
+- A test may only share state through its database. A fixed port, file path, Redis key or other cluster-wide object (a role, a fixed database name) would collide between workers.
 - `vitest.config.ts` pins `NODE_ENV=test`, Stripe, JWT, SMTP and `FRONTEND_ORIGIN` values; `DATABASE_URL` comes from the shell and must point at a migrated Postgres (CI migrates first; locally use the dev stack). A gitignored `backend/.env` leaks unpinned variables (see errors.md).
 - Integration tests delete their own rows in `beforeEach`/`afterEach` (`db.delete(table)`); module state is reset with exported helpers such as `hitBuckets.clear()`, `resetNextcloudBreakerForTests()`, `reset*SyncStateForTests()`.
 - Coverage thresholds (`make coverage`, pre-push): statements 87, branches 79, functions 82, lines 87. Entry points `index.ts` and `server.ts` are excluded.

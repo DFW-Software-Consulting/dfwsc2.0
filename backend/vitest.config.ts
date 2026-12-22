@@ -1,10 +1,17 @@
 import { defineConfig } from 'vitest/config'
+import { readRequestedWorkers } from './src/__tests__/helpers/parallel/resources'
+
+// Test files run in parallel, one database per worker. TEST_WORKERS=1 is the serial run.
+const workers = readRequestedWorkers()
 
 export default defineConfig({
   test: {
     globals: true,
     environment: 'node',
-    fileParallelism: false,
+    fileParallelism: workers > 1,
+    maxWorkers: workers,
+    globalSetup: './src/__tests__/helpers/parallel/global-setup.ts',
+    setupFiles: ['./src/__tests__/helpers/parallel/setup-worker-database.ts'],
     testTimeout: 30000,
     hookTimeout: 30000,
     coverage: {
