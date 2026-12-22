@@ -3,6 +3,7 @@ import { describe, expect, inject, it } from "vitest";
 import { db } from "../../db/client";
 import {
   databaseDisposition,
+  expectedSerialDatabaseName,
   inspectDatabaseUrl,
   workerDatabaseName,
 } from "../helpers/parallel/plan";
@@ -38,7 +39,8 @@ describe("parallel test workers", () => {
       expect(name).toBe(workerDatabaseName(plan.baseName, Number(process.env.VITEST_POOL_ID)));
     } else {
       expect(plan.workers).toBe(1);
-      expect(name).toBe(plan.baseName);
+      const serialName = expectedSerialDatabaseName(plan);
+      if (serialName !== undefined) expect(name).toBe(serialName);
     }
   });
 });

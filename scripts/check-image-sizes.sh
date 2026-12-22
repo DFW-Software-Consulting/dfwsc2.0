@@ -49,7 +49,11 @@ for image in "$@"; do
     continue
   fi
 
-  container="$(docker create "$image")"
+  if ! container="$(docker create --pull=never "$image")"; then
+    echo "FAIL $image: cannot create a container; build the image first" >&2
+    failed=1
+    continue
+  fi
   bytes="$(docker export "$container" | wc -c)"
   cleanup
   container=""

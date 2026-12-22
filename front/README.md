@@ -19,7 +19,7 @@ From the repository root:
 
 ```bash
 cp .env.example .env
-make up-build
+make up
 ```
 
 The `web` service runs the Vite dev server on `http://localhost:5173` against the containerized API on `http://localhost:4242`. Details are in the root [README.md](../README.md).

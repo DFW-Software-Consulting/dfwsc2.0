@@ -127,3 +127,16 @@ export function decideFallback(input: {
   if (input.foreignDatabase) return { workers: 1, reason: "foreign-database" };
   return { workers: input.workers };
 }
+
+/** The database a serial run must be on, or undefined when the URL gives no name to compare. */
+export function expectedSerialDatabaseName(plan: {
+  baseUrl: string;
+  baseName: string;
+}): string | undefined {
+  const { problem } = inspectDatabaseUrl(plan.baseUrl);
+  // Here the name is empty or still encoded, so it cannot match current_database().
+  if (problem === "unsupported-database-url" || problem === "unsupported-database-name") {
+    return undefined;
+  }
+  return plan.baseName;
+}

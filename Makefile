@@ -7,7 +7,7 @@ PROD_COMPOSE := docker compose -f docker-compose.prod.yml
 help:
 	@echo "Common targets:"
 	@echo "  make up           # Start dev stack (api, web, db, mailhog, stripe-cli)"
-	@echo "  make up-build     # Build + start dev stack"
+	@echo "  make up-build     # Same as up (dev stack builds no images)"
 	@echo "  make down         # Stop dev stack"
 	@echo "  make down-v       # Stop dev stack and remove volumes"
 	@echo "  make logs         # Tail app logs"

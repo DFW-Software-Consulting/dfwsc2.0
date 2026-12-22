@@ -60,6 +60,8 @@ cp .env.example .env     # fill in Stripe keys and SMTP settings
 make up
 ```
 
+On a machine with fewer than 4 CPUs, set `API_DEV_CPUS` (for example `API_DEV_CPUS=2`) in the root `.env` first; Docker refuses the dev `api` container's default limit of 4 CPUs.
+
 `make` runs `docker compose -f docker-compose.base.yml -f docker-compose.dev.yml`. Use that pair of files if you call Compose directly; `docker-compose.dev.yml` alone is only an override.
 
 | Service | URL |
