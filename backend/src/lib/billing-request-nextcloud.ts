@@ -32,17 +32,23 @@ export class BillingRequestNextcloud {
     readonly formId: number
   ) {}
 
-  /** One page of submission ids, newest first. */
-  async listSubmissionIds(offset: number): Promise<number[]> {
+  /** One page of submission ids, newest first; fills `submittedAt` (Unix seconds) if given. */
+  async listSubmissionIds(offset: number, submittedAt?: Map<number, number>): Promise<number[]> {
     const label = "forms.list_submissions";
     const res = await nextcloudRequest(this.nc, {
       method: "GET",
       label,
       path: `${FORMS_BASE}/${this.formId}/submissions?limit=${SUBMISSION_PAGE_SIZE}&offset=${offset}&format=json`,
     });
-    const data = ocsData(res.body, label) as { submissions?: { id?: unknown }[] };
+    const data = ocsData(res.body, label) as {
+      submissions?: { id?: unknown; timestamp?: unknown }[];
+    };
     if (!Array.isArray(data.submissions)) throw new NextcloudBadResponseError(label);
-    return data.submissions.map((s) => positiveInt(s.id, label));
+    return data.submissions.map((s) => {
+      const id = positiveInt(s.id, label);
+      if (typeof s.timestamp === "number" && s.timestamp > 0) submittedAt?.set(id, s.timestamp);
+      return id;
+    });
   }
 
   async getForm(): Promise<BillingForm> {

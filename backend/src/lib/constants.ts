@@ -143,6 +143,18 @@ export const BILLING_REQUESTS_WEBHOOK_RATE_LIMIT_MAX = 60;
 export const SALES_LEAD_MIN_WEBHOOK_SECRET_LENGTH = 32;
 export const SALES_LEAD_WEBHOOK_RATE_LIMIT_MAX = 60;
 
+// Idle backoff of the Nextcloud pollers (lib/idle-backoff.ts): the longest gap between idle
+// cycles, and the range a configured value must fall in (0 turns backoff off).
+export const NEXTCLOUD_FORMS_DEFAULT_IDLE_MAX_INTERVAL_MS = 30 * 60 * 1000;
+export const IDLE_MAX_INTERVAL_MIN_MS = 30 * 1000;
+export const IDLE_MAX_INTERVAL_MAX_MS = 24 * 60 * 60 * 1000;
+// A submission older than this when the timer finds it counts as a missed webhook, which keeps
+// that job at its base interval until a webhook arrives or the suspension ends.
+export const MISSED_WEBHOOK_AGE_MS = 10 * 60 * 1000;
+export const MISSED_WEBHOOK_SUSPEND_MS = 24 * 60 * 60 * 1000;
+/** How long the contact sync trusts that its address book is present and writable. */
+export const CONTACT_BOOK_CACHE_MS = 6 * 60 * 60 * 1000;
+
 /** Event-driven triggers (lib/coalesced-runner.ts): a burst of writes becomes one cycle. */
 export const KICK_DEBOUNCE_MS = 1_500;
 /** A kicked cycle that found the job's advisory lock held is retried once after this. */

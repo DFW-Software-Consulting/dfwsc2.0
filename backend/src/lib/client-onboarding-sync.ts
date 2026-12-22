@@ -58,9 +58,16 @@ import {
   CLIENT_ONBOARDING_MIN_WEBHOOK_SECRET_LENGTH,
   CLIENT_ONBOARDING_RETRY_BASE_MS,
   CLIENT_ONBOARDING_RETRY_MAX_MS,
+  NEXTCLOUD_FORMS_DEFAULT_IDLE_MAX_INTERVAL_MS,
 } from "./constants";
 import { resetCardBaseline } from "./contact-stripe-sync";
-import { createCyclePoller } from "./cycle-poller";
+import { type CyclePoller, createCyclePoller } from "./cycle-poller";
+import {
+  type CycleReason,
+  formCycleVerdict,
+  idleMaxIntervalMs,
+  warnIfWebhookMissed,
+} from "./idle-backoff";
 import {
   getNextcloudConfig,
   NextcloudCircuitOpenError,
@@ -326,34 +333,50 @@ async function ensureBaseline(
   return null;
 }
 
-async function discover(
-  api: ClientOnboardingNextcloud,
-  formId: number,
-  logger: Logger
-): Promise<number> {
+async function discover(api: ClientOnboardingNextcloud, formId: number, logger: Logger) {
+  const submittedAt = new Map<number, number>();
   const baseline = await ensureBaseline(api, formId, logger);
-  if (baseline === null) return 0;
+  if (baseline === null) return { found: 0, fresh: [], submittedAt, pending: true };
 
-  const [known] = await db
-    .select({ highest: max(t.submissionId) })
-    .from(t)
-    .where(eq(t.formId, formId));
+  // Two subqueries so neither reads the history: the max id uses the primary key, the pending
+  // check the (status, next_attempt_at) index.
+  const {
+    rows: [known],
+  } = await db.execute<{ highest: number | null; pending: boolean }>(sql`
+    SELECT
+      (SELECT max(${t.submissionId}) FROM ${t} WHERE ${t.formId} = ${formId}) AS highest,
+      EXISTS (
+        SELECT 1 FROM ${t} WHERE ${t.status} = 'pending' AND ${t.formId} = ${formId}
+      ) AS pending
+  `);
   const highWater = Math.max(baseline, known?.highest ?? 0);
 
   const fresh: number[] = [];
   for (let page = 0; page < CLIENT_ONBOARDING_MAX_DISCOVERY_PAGES; page++) {
-    const ids = await api.listSubmissionIds(page * SUBMISSION_PAGE_SIZE);
+    const ids = await api.listSubmissionIds(page * SUBMISSION_PAGE_SIZE, submittedAt);
     const newer = ids.filter((id) => id > highWater);
     fresh.push(...newer);
     if (newer.length < ids.length || ids.length < SUBMISSION_PAGE_SIZE) break;
   }
-  if (!fresh.length) return 0;
+  // An id not seen before is work even if another instance records it first.
+  const pending = fresh.length > 0 || (known?.pending ?? false);
+  if (!fresh.length) return { found: 0, fresh, submittedAt, pending };
   const inserted = await db
     .insert(t)
     .values(fresh.map((submissionId) => ({ formId, submissionId })))
     .onConflictDoNothing()
     .returning({ submissionId: t.submissionId });
-  return inserted.length;
+  return { found: inserted.length, fresh, submittedAt, pending };
+}
+
+/** Whether a submission waits for work: what a skipped tick asks before skipping. */
+async function hasPendingSubmission(formId: number): Promise<boolean> {
+  const rows = await db
+    .select({ submissionId: t.submissionId })
+    .from(t)
+    .where(and(eq(t.formId, formId), eq(t.status, "pending")))
+    .limit(1);
+  return rows.length > 0;
 }
 
 /**
@@ -1278,14 +1301,28 @@ interface CycleResult {
   completed: number;
   retried: number;
   failed: number;
+  /** Nothing new and nothing pending. */
+  idle: boolean;
+  /** A submission was found late by the timer (see warnIfWebhookMissed). */
+  missedWebhook: boolean;
 }
 
 export async function runClientOnboardingCycle(options: {
   logger: Logger;
   env?: NodeJS.ProcessEnv;
+  /** Set by the runner; a direct call has none. */
+  reason?: CycleReason;
 }): Promise<CycleResult> {
   const { logger } = options;
-  const result: CycleResult = { status: "ok", discovered: 0, completed: 0, retried: 0, failed: 0 };
+  const result: CycleResult = {
+    status: "ok",
+    discovered: 0,
+    completed: 0,
+    retried: 0,
+    failed: 0,
+    idle: false,
+    missedWebhook: false,
+  };
   const config = loadClientOnboardingConfig(options.env);
   if (config.status === "disabled") return { ...result, status: "disabled" };
   if (config.status === "invalid") {
@@ -1302,8 +1339,17 @@ export async function runClientOnboardingCycle(options: {
   const api = new ClientOnboardingNextcloud(config.nextcloud, config.settings);
   let ctx: ProcessingContext | null = null;
   try {
-    result.discovered = await discover(api, formId, logger);
-    for (let i = 0; i < CLIENT_ONBOARDING_MAX_PER_CYCLE; i++) {
+    const seen = await discover(api, formId, logger);
+    result.discovered = seen.found;
+    result.idle = !seen.pending;
+    result.missedWebhook = warnIfWebhookMissed(logger, {
+      reason: options.reason,
+      webhookSecret: config.settings.webhookSecret,
+      formId,
+      ids: seen.fresh,
+      submittedAt: seen.submittedAt,
+    });
+    for (let i = 0; seen.pending && i < CLIENT_ONBOARDING_MAX_PER_CYCLE; i++) {
       const row = await claimNextOnboarding(formId);
       if (!row) break;
       if (!ctx) {
@@ -1382,7 +1428,7 @@ export interface ClientOnboardingRunner {
 }
 
 interface ActiveRunner {
-  runner: ClientOnboardingRunner;
+  runner: CyclePoller;
   webhookSecret: string | null;
 }
 
@@ -1394,7 +1440,8 @@ export function getClientOnboardingWebhook(): {
   trigger: () => void;
 } | null {
   if (!active?.webhookSecret) return null;
-  return { secret: active.webhookSecret, trigger: active.runner.trigger };
+  const { runner, webhookSecret } = active;
+  return { secret: webhookSecret, trigger: () => runner.trigger("webhook") };
 }
 
 /**
@@ -1416,9 +1463,22 @@ export function startClientOnboarding(
     return null;
   }
 
-  const runner: ClientOnboardingRunner = createCyclePoller({
+  const maxIdleMs = idleMaxIntervalMs(
+    env,
+    "NEXTCLOUD_FORMS_IDLE_MAX_INTERVAL_MS",
+    NEXTCLOUD_FORMS_DEFAULT_IDLE_MAX_INTERVAL_MS,
+    logger
+  );
+  const runner = createCyclePoller({
     logger,
-    cycle: () => runClientOnboardingCycle({ logger, env }),
+    cycle: (reason) => runClientOnboardingCycle({ logger, env, reason }),
+    idle: {
+      intervalMs: config.settings.pollIntervalMs,
+      // Backoff only with a webhook: without one the timer is the only way in.
+      maxIdleMs: config.settings.webhookSecret ? maxIdleMs : 0,
+      verdict: formCycleVerdict,
+      hasLocalWork: () => hasPendingSubmission(config.settings.formId),
+    },
     intervalMs: config.settings.pollIntervalMs,
     crashMessage: "Client onboarding cycle crashed.",
     onStop: () => {
@@ -1426,7 +1486,7 @@ export function startClientOnboarding(
     },
   });
   active = { runner, webhookSecret: config.settings.webhookSecret };
-  runner.trigger();
+  runner.trigger("boot");
   logger.info(
     {
       formId: config.settings.formId,

@@ -102,6 +102,7 @@ Jobs that can be triggered by a write elsewhere in the API (`kickJob`, `backend/
 | `SALES_ADDRESSBOOK_PATH` | - | One address book collection name as the service account sees it (no `/`). | Yes |
 | `SALES_LEADS_FOLDER` | - | Folder path for lead folders, relative to the service account's files root. No `.` or `..`. | Yes |
 | `SALES_POLL_INTERVAL_MS` | `120000` | Poll interval; minimum `30000`. | Yes, default `120000` |
+| `NEXTCLOUD_FORMS_IDLE_MAX_INTERVAL_MS` | `1800000` | Longest gap between idle cycles of the sales lead, onboarding and billing requests pollers, only for a form whose webhook secret is set. `0` turns backoff off; otherwise `30000` to `86400000`; a value at or below the poll interval also means no backoff. An invalid value is warned once and the default is used. | Yes, default `1800000` |
 | `SALES_LEAD_WEBHOOK_SECRET` | - | Bearer secret for `POST /api/v1/webhooks/nextcloud/sales-lead`, at least 32 characters. Unset: the endpoint answers 404 and only the poll runs. | Yes |
 
 ### Client onboarding

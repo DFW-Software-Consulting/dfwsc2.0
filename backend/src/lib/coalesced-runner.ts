@@ -6,6 +6,12 @@
 // advisory lock) is retried once after a short delay instead of being dropped.
 
 import { KICK_BUSY_RETRY_MS } from "./constants";
+import {
+  type CycleReason,
+  createIdleBackoff,
+  type IdleBackoffOptions,
+  strongerReason,
+} from "./idle-backoff";
 
 export interface CoalescedRunnerLogger {
   error(fields: Record<string, unknown>, msg: string): void;
@@ -14,20 +20,22 @@ export interface CoalescedRunnerLogger {
 export interface CoalescedRunnerOptions {
   name: string;
   logger: CoalescedRunnerLogger;
-  /** Runs one cycle; its result is passed to `isBusy`. */
-  cycle: () => Promise<unknown>;
+  /** Runs one cycle; its result is passed to `isBusy`. `reason` says what started it. */
+  cycle: (reason: CycleReason) => Promise<unknown>;
   /** True when the cycle did nothing because another process held the lock. */
   isBusy?: (result: unknown) => boolean;
   /** Wait before the single retry of a busy cycle. */
   busyRetryMs?: number;
   /** `kick()` waits this long so a burst of writes becomes one cycle. */
   debounceMs?: number;
+  /** Skips timer ticks while there is nothing to do. */
+  idle?: IdleBackoffOptions;
 }
 
 export interface CoalescedRunner {
   /** Runs a cycle now, or queues one behind the running cycle. */
-  trigger(): void;
-  /** Like `trigger()`, but does nothing while a cycle is running (for timer ticks). */
+  trigger(reason?: CycleReason): void;
+  /** The timer's trigger: does nothing while a cycle is running or the tick is backed off. */
   triggerIfIdle(): void;
   /** Debounced trigger for event sources. */
   kick(): void;
@@ -40,8 +48,9 @@ const CRASHED = Symbol("crashed");
 export function createCoalescedRunner(options: CoalescedRunnerOptions): CoalescedRunner {
   const { name, logger, cycle, isBusy, busyRetryMs = KICK_BUSY_RETRY_MS } = options;
   const debounceMs = options.debounceMs ?? 0;
+  const backoff = createIdleBackoff(options.idle);
   let running: Promise<unknown> | null = null;
-  let again = false;
+  let queued: CycleReason | null = null;
   let stopped = false;
   let debounceTimer: NodeJS.Timeout | null = null;
   let retryTimer: NodeJS.Timeout | null = null;
@@ -55,11 +64,12 @@ export function createCoalescedRunner(options: CoalescedRunnerOptions): Coalesce
     }
   };
 
-  const run = (isRetry: boolean) => {
-    again = false;
+  const run = (reason: CycleReason, isRetry: boolean) => {
+    queued = null;
+    backoff?.started(reason);
     running = (async () => {
       try {
-        return await cycle();
+        return await cycle(reason);
       } catch (error) {
         logger.error({ errorName: (error as Error)?.name, job: name }, "Cycle crashed.");
         return CRASHED;
@@ -67,16 +77,18 @@ export function createCoalescedRunner(options: CoalescedRunnerOptions): Coalesce
     })()
       .then((outcome) => {
         running = null;
+        if (outcome === CRASHED) backoff?.reset();
+        else backoff?.finished(reason, outcome);
         if (stopped) return;
-        if (again) {
-          run(false);
+        if (queued) {
+          run(queued, false);
         } else if (!isRetry && outcome !== CRASHED && busy(outcome)) {
           // The lock holder may be mid-cycle with stale data: look again shortly, once.
           retryTimer = setTimeout(() => {
             retryTimer = null;
             if (stopped) return;
-            if (running) again = true;
-            else run(true);
+            if (running) queued = strongerReason(queued, reason);
+            else run(reason, true);
           }, busyRetryMs);
           retryTimer.unref();
         }
@@ -87,28 +99,32 @@ export function createCoalescedRunner(options: CoalescedRunnerOptions): Coalesce
         logger.error({ errorName: (error as Error)?.name, job: name }, "Runner step failed.");
       });
   };
-  const trigger = () => {
+  const trigger = (reason: CycleReason = "kick") => {
     if (stopped) return;
     if (retryTimer) {
       clearTimeout(retryTimer);
       retryTimer = null;
     }
     if (running) {
-      again = true;
+      queued = strongerReason(queued, reason);
       return;
     }
-    run(false);
+    run(reason, false);
+  };
+  const tick = () => {
+    if (!running) trigger("timer");
   };
   const triggerIfIdle = () => {
-    if (!running) trigger();
+    if (running || !backoff) return tick();
+    backoff.tick(tick);
   };
   const kick = () => {
     if (stopped) return;
-    if (debounceMs <= 0) return trigger();
+    if (debounceMs <= 0) return trigger("kick");
     if (debounceTimer) return;
     debounceTimer = setTimeout(() => {
       debounceTimer = null;
-      trigger();
+      trigger("kick");
     }, debounceMs);
     debounceTimer.unref();
   };
@@ -122,6 +138,7 @@ export function createCoalescedRunner(options: CoalescedRunnerOptions): Coalesce
       if (debounceTimer) clearTimeout(debounceTimer);
       if (retryTimer) clearTimeout(retryTimer);
       debounceTimer = retryTimer = null;
+      await backoff?.settled();
       while (running) await running;
     },
   };
