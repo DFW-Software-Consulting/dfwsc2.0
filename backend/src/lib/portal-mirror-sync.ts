@@ -303,6 +303,64 @@ async function loadPaymentSummaries(
 const recordFailure = (sourceId: string, attempts: number, error: unknown) =>
   recordMirrorFailure(KIND, sourceId, attempts, error);
 
+// ── Work queries ─────────────────────────────────────────────────────────────
+// Shared by the idle probe and the cycle itself, so the two cannot drift apart.
+
+/** Clients whose row is missing or outdated (clients left-joined to group and mapping row). */
+function dirtyWhere(options: MirrorOptions): SQL | undefined {
+  return and(
+    mirroredClients(options),
+    or(
+      isNull(m.sourceId),
+      isNull(m.syncedAt),
+      sql`greatest(${clients.updatedAt}, coalesce(${clientGroups.updatedAt}, '-infinity'::timestamptz)) >= ${m.syncedAt} - make_interval(secs => ${OVERLAP_SECONDS})`,
+      // A payment of this client changed since the row was written: an index range probe on
+      // payment_ledger_client_updated_idx, not an aggregate over the whole ledger.
+      exists(
+        db
+          .select({ one: sql`1` })
+          .from(paymentLedger)
+          .where(
+            and(
+              eq(paymentLedger.clientId, clients.id),
+              sql`${paymentLedger.updatedAt} >= ${m.syncedAt} - make_interval(secs => ${OVERLAP_SECONDS})`
+            )
+          )
+      )
+    ),
+    or(isNull(m.nextAttemptAt), sql`${m.nextAttemptAt} <= now()`)
+  );
+}
+
+/** Mapping rows whose client is gone (or archived and hidden). */
+function staleWhere(options: MirrorOptions): SQL | undefined {
+  return and(
+    eq(m.kind, KIND),
+    or(isNull(m.nextAttemptAt), sql`${m.nextAttemptAt} <= now()`),
+    notExists(
+      db
+        .select({ one: sql`1` })
+        .from(clients)
+        .where(and(eq(clients.id, m.sourceId), mirroredClients(options)))
+    )
+  );
+}
+
+/** One statement, no lock: is any row dirty or stale? */
+async function hasWork(options: MirrorOptions): Promise<boolean> {
+  const dirty = db
+    .select({ one: sql`1` })
+    .from(clients)
+    .leftJoin(clientGroups, eq(clientGroups.id, clients.groupId))
+    .leftJoin(m, and(eq(m.kind, KIND), eq(m.sourceId, clients.id)))
+    .where(dirtyWhere(options));
+  const stale = db.select({ one: sql`1` }).from(m).where(staleWhere(options));
+  const { rows } = await db.execute<{ work: boolean }>(
+    sql`SELECT (${exists(dirty)} OR ${exists(stale)}) AS work`
+  );
+  return rows[0].work;
+}
+
 // ── Cycle ────────────────────────────────────────────────────────────────────
 
 async function syncDirtyAccounts(
@@ -320,30 +378,7 @@ async function syncDirtyAccounts(
     .from(clients)
     .leftJoin(clientGroups, eq(clientGroups.id, clients.groupId))
     .leftJoin(m, and(eq(m.kind, KIND), eq(m.sourceId, clients.id)))
-    .where(
-      and(
-        mirroredClients(settings.options),
-        or(
-          isNull(m.sourceId),
-          isNull(m.syncedAt),
-          sql`greatest(${clients.updatedAt}, coalesce(${clientGroups.updatedAt}, '-infinity'::timestamptz)) >= ${m.syncedAt} - make_interval(secs => ${OVERLAP_SECONDS})`,
-          // A payment of this client changed since the row was written: an index range probe on
-          // payment_ledger_client_updated_idx, not an aggregate over the whole ledger.
-          exists(
-            db
-              .select({ one: sql`1` })
-              .from(paymentLedger)
-              .where(
-                and(
-                  eq(paymentLedger.clientId, clients.id),
-                  sql`${paymentLedger.updatedAt} >= ${m.syncedAt} - make_interval(secs => ${OVERLAP_SECONDS})`
-                )
-              )
-          )
-        ),
-        or(isNull(m.nextAttemptAt), sql`${m.nextAttemptAt} <= now()`)
-      )
-    )
+    .where(dirtyWhere(settings.options))
     .orderBy(sql`${m.syncedAt} ASC NULLS FIRST`, asc(clients.createdAt))
     .limit(settings.batch);
 
@@ -378,22 +413,7 @@ async function syncDirtyAccounts(
 
   // Rows whose client is gone (or archived and hidden): remove from Nextcloud, then forget.
   if (remaining <= 0) return;
-  const stale = await db
-    .select()
-    .from(m)
-    .where(
-      and(
-        eq(m.kind, KIND),
-        or(isNull(m.nextAttemptAt), sql`${m.nextAttemptAt} <= now()`),
-        notExists(
-          db
-            .select({ one: sql`1` })
-            .from(clients)
-            .where(and(eq(clients.id, m.sourceId), mirroredClients(settings.options)))
-        )
-      )
-    )
-    .limit(remaining);
+  const stale = await db.select().from(m).where(staleWhere(settings.options)).limit(remaining);
   for (const row of stale) {
     try {
       if (row.ncRowId !== null) await nc.deleteRow(row.ncRowId);
@@ -497,6 +517,14 @@ export async function runPortalMirrorCycle(options: {
   }
   if (Date.now() < authBackoff.until) return result("backoff");
   try {
+    // Nothing to write and no reconcile due: no lock, no Nextcloud call. Such a return proves
+    // nothing about Nextcloud, so the auth backoff and the last logged problem stay as they are.
+    if (
+      Date.now() - lastReconcileAt < RECONCILE_EVERY_MS &&
+      !(await hasWork(config.settings.options))
+    ) {
+      return result("ok");
+    }
     const outcome = await withMirrorLock(CYCLE_LOCK_NAME, logger, result("busy"), (started) =>
       syncOnce(config.settings, logger, started)
     );

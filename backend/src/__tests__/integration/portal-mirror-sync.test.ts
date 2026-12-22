@@ -227,37 +227,78 @@ describe("provisioning", () => {
     expect(fake.tables).toHaveLength(2);
   });
 
-  it("stores the table id and re-provisions a table deleted in Nextcloud without a restart", async () => {
-    const id = await addClient();
-    await cycle();
-    const first = tableId();
-    const [stored] = await db.select().from(portalMirrorState);
-    expect(stored.value).toBe(String(first));
+  /** The ways a hand deletion is noticed. Rows are aged past the overlap first. */
+  const repairs = [
+    {
+      when: "on the next write",
+      run: async (id: string) => {
+        await db.update(clients).set({ name: "Renamed" }).where(eq(clients.id, id));
+        return cycle();
+      },
+    },
+    {
+      when: "at the daily reconcile",
+      run: async () => {
+        vi.setSystemTime(Date.now() + 24 * 60 * 60 * 1000);
+        return cycle();
+      },
+    },
+    {
+      when: "after a restart",
+      run: async () => {
+        resetPortalMirrorStateForTests();
+        return cycle();
+      },
+    },
+  ];
 
-    fake.tables = [];
-    fake.columns.delete(first);
-    fake.rows = [];
-    const result = await cycle();
-    expect(result.status).toBe("ok");
-    expect(fake.tables).toHaveLength(1);
-    expect(tableId()).not.toBe(first);
-    expect(cellOf(id, "Name")).toBe(`Client ${id}`);
-    const [after] = await db.select().from(portalMirrorState);
-    expect(after.value).toBe(String(tableId()));
-    expect(fake.shares.filter((sh) => sh.nodeId === tableId())).toHaveLength(2);
-  });
-
-  it("re-creates a column deleted in Nextcloud and refills its cells", async () => {
+  async function deleteThenRepair(repair: (typeof repairs)[number], remove: () => void) {
     const id = await addClient({ processingFeeCents: 250 });
     await cycle();
-    const columns = fake.columns.get(tableId()) ?? [];
-    fake.columns.set(
-      tableId(),
-      columns.filter((c) => c.title !== "Fee $")
-    );
-    expect((await cycle()).status).toBe("ok");
-    expect(fake.columns.get(tableId())?.some((c) => c.title === "Fee $")).toBe(true);
-    expect(cellOf(id, "Fee $")).toBe(2.5);
+    await settle();
+    remove();
+    fake.calls = [];
+    await cycle();
+    expect(fake.calls).toHaveLength(0); // idle: nothing to write, so nothing noticed yet
+    expect((await repair.run(id)).status).toBe("ok");
+    return id;
+  }
+
+  describe.each(repairs)("a hand deletion is repaired $when", (repair) => {
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ["Date"], now: Date.now() });
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("re-provisions a deleted table and stores its new id", async () => {
+      let first = 0;
+      const id = await deleteThenRepair(repair, () => {
+        first = tableId();
+        fake.tables = [];
+        fake.columns.delete(first);
+        fake.rows = [];
+      });
+      expect(fake.tables).toHaveLength(1);
+      expect(tableId()).not.toBe(first);
+      expect(cellOf(id, "Fee $")).toBe(2.5);
+      const [stored] = await db.select().from(portalMirrorState);
+      expect(stored.value).toBe(String(tableId()));
+      expect(fake.shares.filter((sh) => sh.nodeId === tableId())).toHaveLength(2);
+    });
+
+    it("re-creates a deleted column and refills its cells", async () => {
+      const id = await deleteThenRepair(repair, () => {
+        const columns = fake.columns.get(tableId()) ?? [];
+        fake.columns.set(
+          tableId(),
+          columns.filter((c) => c.title !== "Fee $")
+        );
+      });
+      expect(fake.columns.get(tableId())?.some((c) => c.title === "Fee $")).toBe(true);
+      expect(cellOf(id, "Fee $")).toBe(2.5);
+    });
   });
 
   it("keeps using a table that was renamed, without creating a duplicate", async () => {
@@ -780,6 +821,47 @@ describe("failure handling", () => {
       holder.release();
     }
     expect((await cycle()).status).toBe("ok");
+  });
+
+  it("takes no lock and calls nothing on an idle tick", async () => {
+    await addClient();
+    await cycle();
+    await settle();
+    fake.calls = [];
+    const holder = await pool.connect();
+    try {
+      await holder.query("SELECT pg_advisory_lock(hashtext($1))", ["portal_mirror_cycle"]);
+      expect((await cycle()).status).toBe("ok");
+      expect(fake.calls).toHaveLength(0);
+    } finally {
+      await holder.query("SELECT pg_advisory_unlock(hashtext($1))", ["portal_mirror_cycle"]);
+      holder.release();
+    }
+  });
+
+  it("does not take an idle tick as proof that Nextcloud is healthy again", async () => {
+    const id = await addClient();
+    await cycle();
+    await settle();
+    const rename = (name: string) => db.update(clients).set({ name }).where(eq(clients.id, id));
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() });
+    try {
+      await rename("Renamed");
+      fake.fail("PUT", /\/rows\//, 401, 2);
+      expect((await cycle()).status).toBe("nextcloud_unavailable");
+
+      vi.setSystemTime(Date.now() + 61_000);
+      await settle();
+      expect((await cycle()).status).toBe("ok");
+
+      await rename("Renamed again");
+      expect((await cycle()).status).toBe("nextcloud_unavailable");
+      // The second rejection in a row backs off two intervals, not one.
+      vi.setSystemTime(Date.now() + 90_000);
+      expect((await cycle()).status).toBe("backoff");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

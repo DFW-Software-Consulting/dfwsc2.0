@@ -21,6 +21,11 @@ Commands, hooks and CI: [dev-workflow.md](dev-workflow.md). Failure history: [er
 - Coverage thresholds (`make coverage`, pre-push): statements 87, branches 79, functions 82, lines 87. Entry points `index.ts` and `server.ts` are excluded.
 - One file: `npx vitest run <file>` inside the `api` container (command in dev-workflow.md).
 
+## Idle budgets
+- `integration/idle-budget-mirrors.test.ts` caps HTTP requests and SQL statements per idle cycle (portal mirror, billing refresh plus mirror, write-back) and asserts each still writes when there is work. A new query or call on the idle path fails it; the failure message lists them.
+- `helpers/idle-budget.ts` does the counting (`stubCountedFetch`, `measureIdle`, `checkIdleBudget`). `measureIdle` throws unless each counter first sees one known call (the fake receives one request for `/probe`). `IDLE_BUDGET_REPORT=1 npx vitest run <file>` prints one JSON line per worker and asserts nothing, for before/after comparison.
+- A mirror test that expects an idle cycle to read Nextcloud (for example a hand-deleted column) must call `reset*StateForTests()` first.
+
 ## Patterns to copy
 - New route: copy a near neighbour in `integration/`. `ensureBaseEnv()`, `app = await buildServer()` in `beforeAll`, `app.close()` in `afterAll`, `app.inject`. Admin routes send `Authorization: Bearer ${makeAdminToken()}`; client routes send a seeded key. Add a rejected case (401/403/400) next to each success.
 - New worker: copy `sales-lead-webhook.test.ts` or `billing-request-sync.test.ts`. Run one cycle directly (`run...Cycle({ logger, env })`) with an env built by the fake's helper, and assert state in Postgres and in the fake. Use a long poll interval so only explicit cycles run.
