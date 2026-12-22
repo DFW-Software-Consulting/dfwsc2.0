@@ -29,7 +29,7 @@ Validated at boot by `validateEnv()` (called from `buildServer()` in `backend/sr
 | `PORT` | No | `4242` | API listen port (`backend/src/index.ts:58`). | Yes, default `4242` |
 | `HOST` | No | `0.0.0.0` | API listen address (`backend/src/index.ts:59`). | **No** |
 | `DATABASE_URL` | **Yes** | - | PostgreSQL connection string. Also used by `drizzle-kit` and the migrator. A password containing `/`, `@` or `:` must be percent-encoded. | Yes (api, migrator, backup) |
-| `DB_POOL_MAX` | No | `10` | `pg` pool size (`backend/src/db/client.ts:7`, `DEFAULT_DB_POOL_MAX` in `constants.ts`). The code uses `??`, so an empty string would give `NaN`; the compose fallback therefore is the default. | Yes, default 10 |
+| `DB_POOL_MAX` | No | `10` | `pg` pool size (the `max` option in `backend/src/db/client.ts`, `DEFAULT_DB_POOL_MAX` in `constants.ts`). The code uses `??`, so an empty string would give `NaN`; the compose fallback therefore is the default. | Yes, default 10 |
 | `STRIPE_SECRET_KEY` | **Yes** | - | Platform Stripe secret key. `backend/src/lib/stripe.ts:3` also throws at import time if it is missing. | Yes |
 | `STRIPE_WEBHOOK_SECRET` | **Yes** | - | Signing secret for `POST /api/v1/webhooks/stripe` (`backend/src/routes/webhooks.ts:473`). | Yes |
 | `FRONTEND_ORIGIN` | **Yes** | - | Comma-separated CORS allow-list. The first entry (trailing slash removed) is also the base for Checkout and onboarding redirects (`resolveFrontendOrigin` in `config.ts`). | Yes |
@@ -102,6 +102,7 @@ Jobs that can be triggered by a write elsewhere in the API (`kickJob`, `backend/
 | `SALES_ADDRESSBOOK_PATH` | - | One address book collection name as the service account sees it (no `/`). | Yes |
 | `SALES_LEADS_FOLDER` | - | Folder path for lead folders, relative to the service account's files root. No `.` or `..`. | Yes |
 | `SALES_POLL_INTERVAL_MS` | `120000` | Poll interval; minimum `30000`. | Yes, default `120000` |
+| `NEXTCLOUD_FORMS_IDLE_MAX_INTERVAL_MS` | `1800000` | Longest gap between idle cycles of the sales lead, onboarding and billing requests pollers, only for a form whose webhook secret is set. `0` turns backoff off; otherwise `30000` to `86400000`; a value at or below the poll interval also means no backoff. An invalid value is warned once and the default is used. | Yes, default `1800000` |
 | `SALES_LEAD_WEBHOOK_SECRET` | - | Bearer secret for `POST /api/v1/webhooks/nextcloud/sales-lead`, at least 32 characters. Unset: the endpoint answers 404 and only the poll runs. | Yes |
 
 ### Client onboarding

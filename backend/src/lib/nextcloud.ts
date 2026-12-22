@@ -1,4 +1,5 @@
 import CircuitBreaker from "opossum";
+import { sharedBreakerOptions } from "./breaker-options";
 
 // Shared Nextcloud access as one service account (NEXTCLOUD_USERNAME with an app
 // password). Nextcloud is optional: callers check getNextcloudConfig() and degrade
@@ -129,6 +130,7 @@ async function send(
 }
 
 const breakerOptions = {
+  ...sharedBreakerOptions,
   timeout: NEXTCLOUD_REQUEST_TIMEOUT_MS + 2_000,
   resetTimeout: 30_000,
   volumeThreshold: 5,
@@ -212,11 +214,12 @@ export function encodePathSegments(segments: string[]): string {
 }
 
 export function getNextcloudBreakerState() {
+  const { stats } = breaker;
   return {
     open: breaker.opened,
     halfOpen: breaker.halfOpen,
-    failures: breaker.stats.failures,
-    rejects: breaker.stats.rejects,
+    failures: stats.failures,
+    rejects: stats.rejects,
   };
 }
 

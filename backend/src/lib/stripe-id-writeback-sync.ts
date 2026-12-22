@@ -38,7 +38,8 @@ import {
 // An idempotent reconciler, not an onboarding step. Every cycle derives the desired state from
 // billing_customers joined to the onboarding submissions and touches Nextcloud only where its
 // hash differs from the last confirmed write (stripe_id_writebacks), plus once a day a verify
-// pass that re-reads the table and the cards to repair edits and deletions. The card URL is not
+// pass that re-reads the table and the cards to repair edits and deletions. A cycle with nothing
+// due and no verify pass ends after three reads: no lock and no Nextcloud call. The card URL is not
 // a field the contact -> Stripe sync maps, so a write-back never echoes into Stripe.
 //
 // Logs carry ids, codes, counts and statuses only: never emails, names or DAV paths.
@@ -277,7 +278,7 @@ function isDue(state: StateRow | undefined, hash: string, verifyDue: boolean, no
 
 // ── Desired state ────────────────────────────────────────────────────────────
 
-async function loadDesired(logger: MirrorLogger) {
+async function loadDesired(logger: Pick<MirrorLogger, "warn">) {
   const links = await db
     .select({
       clientCode: billingCustomers.clientCode,
@@ -301,6 +302,38 @@ async function loadDesired(logger: MirrorLogger) {
       "Stripe ID write-back skipped a client with a malformed Stripe id."
     );
   });
+}
+
+async function loadStates() {
+  const rows = await db.select().from(stripeIdWritebacks);
+  return new Map(rows.map((r) => [stateKey(r.target, r.targetKey), r]));
+}
+
+type Desired = Awaited<ReturnType<typeof loadDesired>>;
+
+/** Whether the link a bookkeeping row belongs to still exists. */
+const isLive = (desired: Desired, row: StateRow) =>
+  row.target === "project_row" ? desired.rows.has(row.targetKey) : desired.cards.has(row.targetKey);
+
+/**
+ * Read-only, without the lock: true when no record is due and no bookkeeping row is orphaned.
+ * Malformed-id warnings are logged only when this ends the cycle; otherwise the cycle logs them.
+ */
+async function nothingDue(logger: MirrorLogger): Promise<boolean> {
+  const warnings: Parameters<MirrorLogger["warn"]>[] = [];
+  const desired = await loadDesired({
+    warn: ((...args: Parameters<MirrorLogger["warn"]>) => {
+      warnings.push(args);
+    }) as MirrorLogger["warn"],
+  });
+  const states = await loadStates();
+  const now = new Date();
+  const due = (target: Target, entries: Map<string, { hash: string }>) =>
+    [...entries].some(([key, d]) => isDue(states.get(stateKey(target, key)), d.hash, false, now));
+  if (due("project_row", desired.rows) || due("contact_card", desired.cards)) return false;
+  if (![...states.values()].every((row) => isLive(desired, row))) return false;
+  for (const args of warnings) logger.warn(...args);
+  return true;
 }
 
 // ── Client Projects rows ─────────────────────────────────────────────────────
@@ -714,18 +747,12 @@ async function syncOnce(
 ): Promise<StripeIdWritebackResult> {
   const out = result("ok");
   const desired = await loadDesired(logger);
-  const states = new Map(
-    (await db.select().from(stripeIdWritebacks)).map((r) => [stateKey(r.target, r.targetKey), r])
-  );
+  const states = await loadStates();
 
   // A link that no longer exists: forget the bookkeeping; Nextcloud is left as it is.
   if (!settings.dryRun) {
     for (const row of states.values()) {
-      const live =
-        row.target === "project_row"
-          ? desired.rows.has(row.targetKey)
-          : desired.cards.has(row.targetKey);
-      if (live) continue;
+      if (isLive(desired, row)) continue;
       await db
         .delete(stripeIdWritebacks)
         .where(
@@ -794,6 +821,12 @@ export async function runStripeIdWritebackCycle(options: {
   if (options.minGapMs !== undefined) config.settings.minGapMs = options.minGapMs;
   if (Date.now() < authBackoff.until) return result("backoff");
   try {
+    // A dry run and the daily verify pass always take the full path. An idle return leaves the
+    // auth backoff and the last logged problem as they are.
+    const verifyDue = Date.now() - lastVerifyAt >= VERIFY_EVERY_MS;
+    if (!config.settings.dryRun && !verifyDue && (await nothingDue(logger))) {
+      return finish(result("ok"));
+    }
     const outcome = await withMirrorLock(CYCLE_LOCK_NAME, logger, result("busy"), (started) =>
       syncOnce(config.settings, logger, started)
     );

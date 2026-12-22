@@ -329,6 +329,8 @@ async function recordFailure(customerId: string, error: unknown) {
   }
 }
 
+const isBackingOff = (customerId: string) => (backoff.get(customerId)?.notBefore ?? 0) > Date.now();
+
 export interface BillingRefreshResult {
   status: "ok" | "busy" | "stopped";
   refreshed: number;
@@ -339,7 +341,8 @@ export interface BillingRefreshResult {
 /**
  * Refreshes dirty snapshots (`all: false`) or every Customer (`all: true`, the sweep), one
  * Customer at a time under an advisory lock, `gapMs` apart. A Stripe outage (circuit open, busy)
- * or a rate limit ends the run; any other failure is recorded and the run continues.
+ * or a rate limit ends the run; any other failure is recorded and the run continues. A dirty-only
+ * run with nothing due returns `ok` without taking the lock.
  */
 export async function runBillingRefresh(options: {
   logger: MirrorLogger;
@@ -348,6 +351,8 @@ export async function runBillingRefresh(options: {
 }): Promise<BillingRefreshResult> {
   const { logger, all, gapMs = 250 } = options;
   const out: BillingRefreshResult = { status: "ok", refreshed: 0, changed: 0, failed: 0 };
+  // Read-only probe: the list is read again under the lock before anything is refreshed.
+  if (!all && (await customersToRefresh(false)).every(isBackingOff)) return out;
   return withMirrorLock(
     REFRESH_LOCK_NAME,
     logger,
@@ -356,7 +361,7 @@ export async function runBillingRefresh(options: {
       const customers = await customersToRefresh(all);
       let first = true;
       for (const customerId of customers) {
-        if ((backoff.get(customerId)?.notBefore ?? 0) > Date.now()) continue;
+        if (isBackingOff(customerId)) continue;
         if (!first && gapMs > 0) await new Promise((resolve) => setTimeout(resolve, gapMs));
         first = false;
         try {

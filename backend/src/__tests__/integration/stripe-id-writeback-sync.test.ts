@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { db } from "../../db/client";
+import { db, pool } from "../../db/client";
 import { billingCustomers, clientOnboardingSubmissions, stripeIdWritebacks } from "../../db/schema";
 import { resetNextcloudBreakerForTests } from "../../lib/nextcloud";
 import { parseLines } from "../../lib/nextcloud-contacts";
@@ -183,6 +183,23 @@ describe("linked client with a submission", () => {
       status: "ok",
       addressbook: ONB_ADDRESSBOOK,
     });
+  });
+
+  it("takes no lock when nothing is due, and writes only under the lock", async () => {
+    await cycle();
+    const holder = await pool.connect();
+    try {
+      await holder.query("SELECT pg_advisory_lock(hashtext($1))", ["stripe_id_writeback_cycle"]);
+      expect((await cycle()).status).toBe("ok");
+      expect(getStripeIdWritebackStats().lastCycleStatus).toBe("ok");
+      await db.update(billingCustomers).set({ stripeCustomerId: "cus_B2" });
+      const requests = fake.requests.length;
+      expect((await cycle()).status).toBe("busy");
+      expect(fake.requests).toHaveLength(requests);
+    } finally {
+      await holder.query("SELECT pg_advisory_unlock(hashtext($1))", ["stripe_id_writeback_cycle"]);
+      holder.release();
+    }
   });
 
   it("only writes our cell: a partial update of the Stripe Customer ID column", async () => {

@@ -1,5 +1,11 @@
 import type { BillingValues } from "./billing-status";
-import { type ColumnSpec, formatDateTime, type RenderedValues } from "./portal-mirror-render";
+import {
+  type ColumnSpec,
+  cellMatches,
+  contentHash,
+  formatDateTime,
+  type RenderedValues,
+} from "./portal-mirror-render";
 
 // Pure rendering of the "Client Billing" mirror (lib/billing-mirror-sync.ts). No I/O.
 // The key column is Client Code (the immutable source id), not the first column: it is how a row
@@ -67,8 +73,8 @@ const line = (text: string) => (text.length > LINE_MAX ? `${text.slice(0, LINE_M
  *
  * Staleness is visible: `values` null is a Customer with no successful refresh yet ("Pending",
  * or "Check failed" when its first refresh failed); `failed` is a refresh that failed since the
- * last success ("Check failed (was Active)", Up to date blank). Last Checked is the last success.
- * Both change the content hash, so the row is rewritten.
+ * last success ("Check failed (was Active)", Up to date blank). Both change the row hash, so the
+ * row is rewritten. Last Checked is the time of a successful check, but see billingRowHash.
  */
 export function renderBillingRow(input: {
   company: string;
@@ -121,4 +127,28 @@ export function renderBillingRow(input: {
     lastPayment: values.lastPayment,
     updated: input.updatedAt ? formatDateTime(input.updatedAt) : null,
   };
+}
+
+// A row is rewritten for Last Checked only when its UTC day changes. The row hash and the daily
+// reconcile's cell comparison must agree on that.
+const checkDay = (value: unknown) => (typeof value === "string" ? value.slice(0, 10) : null);
+
+/**
+ * The hash that decides whether a row is rewritten: Last Checked counts by its UTC day only, so an
+ * hourly check that finds nothing new writes nothing. A row that is written carries the full time.
+ */
+export function billingRowHash(values: RenderedValues): string {
+  return contentHash({ ...values, lastChecked: checkDay(values.lastChecked) });
+}
+
+/** cellMatches for this table: a stored Last Checked from the same UTC day is not drift. */
+export function billingCellMatches(
+  spec: ColumnSpec,
+  stored: unknown,
+  wanted: string | number | null
+): boolean {
+  if (spec.key === "lastChecked" && checkDay(wanted) !== null) {
+    return checkDay(stored) === checkDay(wanted);
+  }
+  return cellMatches(spec, stored, wanted);
 }

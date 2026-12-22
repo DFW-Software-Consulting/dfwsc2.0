@@ -134,8 +134,8 @@ export interface TableSpec {
 
 /**
  * Finds or creates the table and its columns, and (API-created tables only) the read-only
- * shares. Runs every cycle with one GET of the columns, so a table or column deleted in
- * Nextcloud is noticed on the next cycle without a restart:
+ * shares. Runs, with one GET of the columns, in every cycle that has work (and at boot and the
+ * daily reconcile), so a table or column deleted in Nextcloud is repaired then without a restart:
  *
  * - The table id is, in order: the override id, the id stored in portal_mirror_state, a title
  *   lookup. A renamed table keeps being used through its stored id.
@@ -350,6 +350,8 @@ export async function recordMirrorFailure(
 /**
  * Writes one rendered row to Nextcloud unless it already holds this content hash. A 404 on update
  * means the row was deleted in Nextcloud: it is created again. Throws on any Nextcloud failure.
+ * A mirror that passes its own `hashOf` must use it here, in its reconcile and wherever else it
+ * compares a stored hash.
  */
 export async function pushMirrorRow(
   nc: PortalMirrorNextcloud,
@@ -358,9 +360,10 @@ export async function pushMirrorRow(
   sourceId: string,
   values: RenderedValues,
   mapping: MirrorMappingRow | null,
-  cycleStart: Date
+  cycleStart: Date,
+  hashOf: (values: RenderedValues) => string = contentHash
 ): Promise<"created" | "updated" | "unchanged"> {
-  const hash = contentHash(values);
+  const hash = hashOf(values);
   const ncRowId = mapping?.ncRowId ?? null;
   if (ncRowId !== null && mapping?.contentHash === hash) {
     await saveMirrorMapping(kind, sourceId, { ncRowId, contentHash: hash, syncedAt: cycleStart });
@@ -398,7 +401,9 @@ export async function reconcileMirrorRows(
   kind: MirrorKind,
   keyKey: string,
   expected: Map<string, RenderedValues>,
-  cycleStart: Date
+  cycleStart: Date,
+  hashOf: (values: RenderedValues) => string = contentHash,
+  matches: typeof cellMatches = cellMatches
 ): Promise<void> {
   const keyColumn = prov.columnIds.get(keyKey) as number;
   const ncRows = await nc.listRows(prov.tableId);
@@ -438,30 +443,16 @@ export async function reconcileMirrorRows(
     }
     const drifted = prov.specs.some(
       (spec) =>
-        !cellMatches(
-          spec,
-          keeper.cells.get(prov.columnIds.get(spec.key) as number),
-          values[spec.key]
-        )
+        !matches(spec, keeper.cells.get(prov.columnIds.get(spec.key) as number), values[spec.key])
     );
     if (drifted) {
       await save(key, { ncRowId: keeper.id, contentHash: null, syncedAt: null });
     } else if (mapping.get(key)?.ncRowId !== keeper.id || !mapping.get(key)?.contentHash) {
       await save(key, {
         ncRowId: keeper.id,
-        contentHash: contentHash(values),
+        contentHash: hashOf(values),
         syncedAt: cycleStart,
       });
     }
   }
-}
-
-/** Source ids of one kind that have a mapping row but are no longer expected. */
-export async function staleMirrorRows(
-  kind: MirrorKind,
-  expected: Map<string, unknown>
-): Promise<MirrorMappingRow[]> {
-  return (await db.select().from(m).where(eq(m.kind, kind))).filter(
-    (r) => !expected.has(r.sourceId)
-  );
 }

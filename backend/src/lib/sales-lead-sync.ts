@@ -1,10 +1,11 @@
 import crypto from "node:crypto";
-import { and, eq, max, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import type { FastifyBaseLogger } from "fastify";
 import { db } from "../db/client";
 import { salesLeadSubmissions, salesLeadSyncState } from "../db/schema";
 import { createCoalescedRunner, kickJob, registerKickable } from "./coalesced-runner";
 import {
+  NEXTCLOUD_FORMS_DEFAULT_IDLE_MAX_INTERVAL_MS,
   SALES_LEAD_CLAIM_LEASE_MS,
   SALES_LEAD_DEFAULT_POLL_INTERVAL_MS,
   SALES_LEAD_MAX_ATTEMPTS,
@@ -16,6 +17,12 @@ import {
   SALES_LEAD_RETRY_BASE_MS,
   SALES_LEAD_RETRY_MAX_MS,
 } from "./constants";
+import {
+  type CycleReason,
+  formCycleVerdict,
+  idleMaxIntervalMs,
+  warnIfWebhookMissed,
+} from "./idle-backoff";
 import {
   getNextcloudConfig,
   NextcloudCircuitOpenError,
@@ -234,32 +241,52 @@ async function ensureBaseline(
   return null;
 }
 
-/** Records submission ids newer than everything already known. Returns how many were new. */
-async function discover(api: SalesLeadNextcloud, formId: number, logger: Logger): Promise<number> {
+/** Records submission ids newer than everything already known. `found` counts the rows added. */
+async function discover(api: SalesLeadNextcloud, formId: number, logger: Logger) {
+  const submittedAt = new Map<number, number>();
   const baseline = await ensureBaseline(api, formId, logger);
-  if (baseline === null) return 0;
+  if (baseline === null) return { found: 0, fresh: [], submittedAt, pending: true };
 
-  const [known] = await db
-    .select({ highest: max(salesLeadSubmissions.submissionId) })
-    .from(salesLeadSubmissions)
-    .where(eq(salesLeadSubmissions.formId, formId));
+  // Two subqueries so neither reads the history: the max id uses the primary key, the pending
+  // check the (status, next_attempt_at) index.
+  const {
+    rows: [known],
+  } = await db.execute<{ highest: number | null; pending: boolean }>(sql`
+    SELECT
+      (SELECT max(${salesLeadSubmissions.submissionId}) FROM ${salesLeadSubmissions} WHERE ${salesLeadSubmissions.formId} = ${formId}) AS highest,
+      EXISTS (
+        SELECT 1 FROM ${salesLeadSubmissions} WHERE ${salesLeadSubmissions.status} = 'pending' AND ${salesLeadSubmissions.formId} = ${formId}
+      ) AS pending
+  `);
   const highWater = Math.max(baseline, known?.highest ?? 0);
 
   const fresh: number[] = [];
   for (let page = 0; page < SALES_LEAD_MAX_DISCOVERY_PAGES; page++) {
-    const ids = await api.listSubmissionIds(page * SUBMISSION_PAGE_SIZE);
+    const ids = await api.listSubmissionIds(page * SUBMISSION_PAGE_SIZE, submittedAt);
     const newer = ids.filter((id) => id > highWater);
     fresh.push(...newer);
     // Newest first: once a page reaches known ids, or runs short, there is nothing older to find.
     if (newer.length < ids.length || ids.length < SUBMISSION_PAGE_SIZE) break;
   }
-  if (!fresh.length) return 0;
+  // An id not seen before is work even if another instance records it first.
+  const pending = fresh.length > 0 || (known?.pending ?? false);
+  if (!fresh.length) return { found: 0, fresh, submittedAt, pending };
   const inserted = await db
     .insert(salesLeadSubmissions)
     .values(fresh.map((submissionId) => ({ formId, submissionId })))
     .onConflictDoNothing()
     .returning({ submissionId: salesLeadSubmissions.submissionId });
-  return inserted.length;
+  return { found: inserted.length, fresh, submittedAt, pending };
+}
+
+/** Whether a submission waits for work: what a skipped tick asks before skipping. */
+async function hasPendingSubmission(formId: number): Promise<boolean> {
+  const rows = await db
+    .select({ submissionId: salesLeadSubmissions.submissionId })
+    .from(salesLeadSubmissions)
+    .where(and(eq(salesLeadSubmissions.formId, formId), eq(salesLeadSubmissions.status, "pending")))
+    .limit(1);
+  return rows.length > 0;
 }
 
 /**
@@ -621,14 +648,28 @@ export interface CycleResult {
   completed: number;
   retried: number;
   failed: number;
+  /** Nothing new and nothing pending. */
+  idle: boolean;
+  /** A submission was found late by the timer (see warnIfWebhookMissed). */
+  missedWebhook: boolean;
 }
 
 export async function runSalesLeadCycle(options: {
   logger: Logger;
   env?: NodeJS.ProcessEnv;
+  /** Set by the runner; a direct call has none. */
+  reason?: CycleReason;
 }): Promise<CycleResult> {
   const { logger } = options;
-  const result: CycleResult = { status: "ok", discovered: 0, completed: 0, retried: 0, failed: 0 };
+  const result: CycleResult = {
+    status: "ok",
+    discovered: 0,
+    completed: 0,
+    retried: 0,
+    failed: 0,
+    idle: false,
+    missedWebhook: false,
+  };
   const config = loadSalesLeadConfig(options.env);
   if (config.status === "disabled") return { ...result, status: "disabled" };
   if (config.status === "invalid") {
@@ -645,8 +686,17 @@ export async function runSalesLeadCycle(options: {
   const api = new SalesLeadNextcloud(config.nextcloud, config.settings);
   let ctx: ProcessingContext | null = null;
   try {
-    result.discovered = await discover(api, formId, logger);
-    for (let i = 0; i < SALES_LEAD_MAX_PER_CYCLE; i++) {
+    const seen = await discover(api, formId, logger);
+    result.discovered = seen.found;
+    result.idle = !seen.pending;
+    result.missedWebhook = warnIfWebhookMissed(logger, {
+      reason: options.reason,
+      webhookSecret: config.settings.webhookSecret,
+      formId,
+      ids: seen.fresh,
+      submittedAt: seen.submittedAt,
+    });
+    for (let i = 0; seen.pending && i < SALES_LEAD_MAX_PER_CYCLE; i++) {
       const row = await claimNextSalesLead(formId);
       if (!row) break;
       if (!ctx) {
@@ -760,29 +810,41 @@ export function startSalesLeadPoller(
     return null;
   }
 
+  const maxIdleMs = idleMaxIntervalMs(
+    env,
+    "NEXTCLOUD_FORMS_IDLE_MAX_INTERVAL_MS",
+    NEXTCLOUD_FORMS_DEFAULT_IDLE_MAX_INTERVAL_MS,
+    logger
+  );
   // No debounce: a form submission is a single event.
   const runner = createCoalescedRunner({
     name: "sales-lead",
     logger,
-    cycle: () => runSalesLeadCycle({ logger, env }),
+    cycle: (reason) => runSalesLeadCycle({ logger, env, reason }),
+    idle: {
+      intervalMs: config.settings.pollIntervalMs,
+      // Backoff only with a webhook: without one the timer is the only way in.
+      maxIdleMs: config.settings.webhookSecret ? maxIdleMs : 0,
+      verdict: formCycleVerdict,
+      hasLocalWork: () => hasPendingSubmission(config.settings.formId),
+    },
   });
-  const tick = runner.trigger;
   const unregister = registerKickable("salesLead", runner);
   const webhook = config.settings.webhookSecret
-    ? { secret: config.settings.webhookSecret, trigger: tick }
+    ? { secret: config.settings.webhookSecret, trigger: () => runner.trigger("webhook") }
     : null;
   activeWebhook = webhook;
   // The timer skips a tick while a cycle runs; webhook and contact kicks still queue one.
   const timer = setInterval(runner.triggerIfIdle, config.settings.pollIntervalMs);
   timer.unref();
-  tick();
+  runner.trigger("boot");
   logger.info(
     { formId: config.settings.formId, pollIntervalMs: config.settings.pollIntervalMs },
     "Sales lead automation poller started."
   );
 
   return {
-    trigger: tick,
+    trigger: runner.trigger,
     async stop() {
       if (activeWebhook === webhook) activeWebhook = null;
       unregister();

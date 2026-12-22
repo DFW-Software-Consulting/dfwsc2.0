@@ -129,6 +129,8 @@ export async function buildServer(opts: { logStream?: { write(line: string): voi
   server.register(fastifyCors, {
     origin: allowedOrigins.length > 0 ? allowedOrigins : false,
     credentials: true,
+    // Browsers may reuse a preflight answer for two hours.
+    maxAge: 7200,
   });
 
   // Security headers (HSTS, X-Content-Type-Options, frame protections, referrer
