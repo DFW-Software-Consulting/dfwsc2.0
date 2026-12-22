@@ -15,7 +15,9 @@ Vitest 5 + jsdom + Testing Library. Run from `front/`. Backend tests: [dev-workf
 ## Guard tests that read the repo
 - `dockerfile.test.js` reads `front/Dockerfile` and `front/nginx.conf` (CSP placeholder, production config).
 - `seoMeta.test.js` checks `meta.js` covers every route in `routes.js` once.
-- `verifyBuild.test.js` and `pageAssets.test.js` exercise the build scripts on temp dirs.
+- `verifyBuild.test.js` and `pageAssets.test.js` exercise the build scripts (including size budgets and the font preload) on temp dirs.
+- `entryGraph.test.js` follows static imports from `main.jsx` and fails if the resources catalog becomes part of the entry chunk.
+- `interFont.test.js` reads the committed font, its manifest, `fonts.css` and every CSS/JSX file in `src` ([frontend-styles-motion.md](frontend-styles-motion.md)). Tailwind also scans `__tests__`, so a utility class name written in a test ends up in the site's CSS.
 - `prerender.test.jsx` calls `render()` from `entry-server.jsx` for each public path: no spinner, no inline script, an `<h1`. It does not run the Vite build. The build check itself is `node scripts/verify-build.mjs build-dist` after `npm run build` ([frontend-prerender-seo.md](frontend-prerender-seo.md)).
 
 ## Patterns to copy

@@ -5,7 +5,7 @@ This document describes the design system and styling conventions for the DFWSC 
 ## 1. Tech Stack
 - **Framework**: TailwindCSS v4 (`@import "tailwindcss"` syntax, no `tailwind.config.js`).
 - **Theming**: CSS custom properties in `front/src/index.css` — `@theme` for static tokens (brand scale, fonts), `@theme inline` for semantic color utilities, and `:root` / `.dark` for runtime theme values.
-- **Fonts**: `Inter` (primary sans-serif, self-hosted via `@fontsource/inter`); Georgia (`--font-serif`) for the italic accent line in marketing headings.
+- **Fonts**: `Inter` (primary sans-serif, one self-hosted variable file, subset from `@fontsource-variable/inter` into `src/assets/fonts/` by `scripts/build-font.py` and declared in `src/styles/fonts.css`); Georgia (`--font-serif`) for the italic accent line in marketing headings.
 
 ## 2. Theme System
 The app supports **light and dark modes** controlled by `ThemeContext`, which sets `.light` or `.dark` on `<html>`. The prerendered HTML is theme-neutral. Before first paint, `front/public/theme-init.js` (a blocking external script in `<head>`; the CSP disallows inline scripts) sets `.light` or `.dark` on `<html>` from `localStorage.theme`, falling back to `prefers-color-scheme`; it mirrors `readTheme()` in `ThemeContext` and the two must stay in step. As a second fallback, a `prefers-color-scheme` rule in `index.css` sets the page background and text color until a class is present. The same file also carries the stale-asset rescue described in [FRONTEND.md](./FRONTEND.md) section 7. See [FRONTEND.md](./FRONTEND.md) section 5 for hydration behavior.

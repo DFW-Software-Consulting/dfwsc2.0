@@ -1,8 +1,8 @@
 import { resourceCategories } from "./resourceCategories.js";
 import { resourceEntries } from "./resourceEntries.js";
+import { RESOURCE_INDEX } from "./resourcePaths.js";
 
-export { resourceCategories };
-export const RESOURCE_INDEX = "/resources";
+export { RESOURCE_INDEX, resourceCategories };
 export const categoryPath = (slug) => `${RESOURCE_INDEX}/category/${slug}`;
 export const toolPath = (slug) => `${RESOURCE_INDEX}/tool/${slug}`;
 

@@ -1,9 +1,5 @@
 import { useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
-import DiegoEspinoImage from "../assets/diego-espino.jpg";
-import HectorOropesaImage from "../assets/hector-oropesa.webp";
-import JeremyAshleyImage from "../assets/jeremy-ashley.jpg";
-import MichaelDiltzImage from "../assets/michael-diltz.webp";
 import CtaStrip from "../components/CtaStrip.jsx";
 import Disclosure from "../components/Disclosure.jsx";
 import HeroBackdrop, { loadTerrain } from "../components/HeroBackdrop.jsx";
@@ -20,18 +16,24 @@ import {
 import SectionHeading from "../components/motion/SectionHeading.jsx";
 import { useTilt } from "../components/motion/useTilt.js";
 import { teamMembers } from "../content/team.js";
+import { teamPhotos } from "../content/teamPhotos.js";
 import "../styles/studio.css";
 import "./Team.css";
 
-const memberImages = {
-  "Michael Diltz": MichaelDiltzImage,
-  "Jeremy Ashley": JeremyAshleyImage,
-  "Diego Espino": DiegoEspinoImage,
-  "Hector Oropesa": HectorOropesaImage,
-};
-
 const LINKEDIN_PATH =
   "M20.447 20.452h-3.554v-5.569c0-1.328-.024-3.037-1.852-3.037-1.853 0-2.137 1.447-2.137 2.941v5.665H9.35V9h3.414v1.561h.048c.476-.9 1.637-1.85 3.37-1.85 3.602 0 4.268 2.371 4.268 5.455zm-15.34-12.27a2.062 2.062 0 1 1 .002-4.124 2.062 2.062 0 0 1-.002 4.124zm1.779 12.27H3.33V9h3.556z";
+
+/** `photo` is an entry of teamPhotos: img attributes plus an optional `wide` source. */
+function Photo({ photo: { wide, ...img } = {}, alt }) {
+  const element = <img {...img} alt={alt} loading="lazy" />;
+  if (!wide) return element;
+  return (
+    <picture>
+      <source {...wide} sizes={img.sizes} />
+      {element}
+    </picture>
+  );
+}
 
 /**
  * A member's photo with its name badge. With a LinkedIn profile the whole frame is one
@@ -56,7 +58,7 @@ export function MemberPhoto({ name, image, linkedin, wipe }) {
   if (!linkedin) {
     return (
       <RevealItem wipe={wipe} className="studio-member-photo">
-        <img src={image} alt={name} loading="lazy" />
+        <Photo photo={image} alt={name} />
         {badge}
       </RevealItem>
     );
@@ -71,7 +73,7 @@ export function MemberPhoto({ name, image, linkedin, wipe }) {
       rel="noopener noreferrer"
       aria-label={`${name} on LinkedIn (opens in a new tab)`}
     >
-      <img src={image} alt="" loading="lazy" />
+      <Photo photo={image} alt="" />
       {badge}
     </RevealItem>
   );
@@ -91,7 +93,7 @@ function TeamMember({ member, index }) {
       <RevealGroup as="article" className="studio-member studio-spot" stagger={0.09}>
         <MemberPhoto
           name={member.name}
-          image={memberImages[member.name]}
+          image={teamPhotos[member.name]}
           linkedin={member.linkedin}
           wipe={photoRight ? "right" : "left"}
         />

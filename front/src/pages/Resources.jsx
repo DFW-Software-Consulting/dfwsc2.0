@@ -17,10 +17,15 @@ import {
   searchResources,
   toolPath,
 } from "../content/resources.js";
+import PageHead from "../seo/PageHead.jsx";
+import { buildResourceJsonLd, resolveResourceMeta } from "../seo/resourceSeo.js";
+import { lazyPage } from "../utils/lazyPage.js";
 import { useIsClient } from "../utils/useIsClient.js";
 import "../styles/studio.css";
 import "./Resources.css";
 
+// Its own chunk, so its stylesheet stays off the catalog pages.
+const NotFound = lazyPage(() => import("./NotFound.jsx"));
 const EMPTY_PARAMS = new URLSearchParams();
 
 function Breadcrumbs({ path, page }) {
@@ -288,12 +293,29 @@ function Tool({ page }) {
 }
 
 export default function Resources() {
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const path = pathname.replace(/\/+$/, "");
   const page = resourcePages.get(path);
+  const head = (
+    <PageHead
+      page={resolveResourceMeta(pathname)}
+      pathname={pathname}
+      buildJsonLd={buildResourceJsonLd}
+      filtered={path === RESOURCE_INDEX && Boolean(search)}
+    />
+  );
+  if (!page) {
+    return (
+      <>
+        {head}
+        <NotFound />
+      </>
+    );
+  }
   const eyebrow = page.kind === "directory" ? "DFWSC FIELD GUIDE" : "DEVELOPER RESOURCES";
   return (
     <div className="studio resources">
+      {head}
       <Breadcrumbs path={path} page={page} />
       <PageHero key={path} eyebrow={eyebrow} title={page.name}>
         {page.description}
@@ -308,3 +330,7 @@ export default function Resources() {
     </div>
   );
 }
+
+/** An unknown slug also needs NotFound before the server's not-found HTML can hydrate. */
+Resources.preloadFor = (pathname) =>
+  resourcePages.has(pathname.replace(/\/+$/, "")) ? undefined : NotFound.preload();

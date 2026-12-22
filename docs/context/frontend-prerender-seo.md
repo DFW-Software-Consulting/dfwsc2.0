@@ -9,8 +9,9 @@ Marketing pages are rendered to static HTML during `vite build`; everything else
 4. `front/Dockerfile` runs `node scripts/verify-build.mjs build-dist` again, then bakes `__ANALYTICS_ORIGIN__` into the nginx CSP.
 
 ## Source of truth
-- `front/src/seo/meta.js`: `PUBLIC_ROUTES` (title, description, indexable) and `PRIVATE_ROUTES`. Adding a public page needs a `routes.js` entry, public metadata, nginx coverage and a Vite page module (`pageKey` maps `/team` to `src/pages/Team.jsx`). All resource routes come from the published catalog and use `src/pages/Resources.jsx`; nested paths emit matching nested `.html` files.
-- `seo/head.js` builds head tags; `seo/Seo.jsx` maintains the head and JSON-LD across client navigation; `seo/render.js` serialises the same metadata at build time. Private pages get `noindex,nofollow` and no canonical.
+- `front/src/seo/site.js`: `STATIC_ROUTES` (title, description, indexable) and `PRIVATE_ROUTES`. Adding a public page needs a `routes.js` entry, public metadata, nginx coverage and a Vite page module (`pageKey` maps `/team` to `src/pages/Team.jsx`). Resource metadata and JSON-LD come from the published catalog in `seo/resourceSeo.js`; they use `src/pages/Resources.jsx` and nested paths emit matching nested `.html` files.
+- `seo/meta.js` (all routes) and `seo/jsonld.js` are for the build and tests. Browser code imports `site.js` and `staticJsonLd.js`, so the catalog stays in the `/resources` chunk (`__tests__/entryGraph.test.js` and the build check guard this).
+- `seo/head.js` builds head tags; `seo/PageHead.jsx` applies them and the JSON-LD in the browser. `seo/Seo.jsx` uses it for every route except `/resources*`, where `pages/Resources.jsx` renders it (head updates once the chunk has loaded). `seo/render.js` serialises the same metadata at build time. Private pages get `noindex,nofollow` and no canonical.
 - `front/public/`: static `robots.txt`, `llms.txt`, icons, `theme-init.js`. `sitemap.xml` is generated, no `lastmod`.
 
 ## nginx (`front/nginx.conf`)
@@ -30,6 +31,10 @@ Server render has no `window`, `matchMedia`, WebGL, or storage. Guards in the co
 - three.js scenes (`HeroBackdrop`, `TeamScene`, `HeroScene`) load by dynamic import only on wide, motion-allowed, WebGL-capable clients after idle.
 - Theme comes from `theme-init.js` before paint; `ThemeProvider` takes `hydrating`.
 - `lazyPage().preload()` runs before hydrate so Suspense does not fall back over server HTML. Prerender fails after 30 s if a lazy import never settles.
+
+## Size budgets
+- `verifyAssets` in `front/scripts/verify-build.mjs` runs inside `npm run build` and in the Docker check. It fails on the `BUDGETS` table at the top of that file (brotli 11: initial transfer per public route without fonts, largest JS chunk, three.js chunk; plus total font bytes), a page missing the font preload, or catalog data in scripts that non-resource pages load.
+- To grow a budget on purpose: build, take the size the failure reports, add about 5%, edit the table, and say why in the PR.
 
 ## Verify
 - `cd front && npm run build` (runs prerender and `verifyBuild`), then `node scripts/verify-build.mjs build-dist`. It verifies page content/style markers, clean canonicals on indexable pages, noindex on thin categories, and the sitemap's exact canonical URL set.

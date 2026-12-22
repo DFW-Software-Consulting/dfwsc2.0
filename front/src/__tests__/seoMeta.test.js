@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { matchPath } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderSitemap } from "../../scripts/prerender.mjs";
 import { faqItems, hostingPlans } from "../content/pricing.js";
@@ -86,8 +87,14 @@ describe("route metadata", () => {
   });
 
   it("covers every route in the route table exactly once", () => {
-    const known = new Set([...Object.keys(PUBLIC_ROUTES), ...PRIVATE_PATHS, "*"]);
-    expect(new Set(routes.map((r) => r.path))).toEqual(known);
+    // The catalog stays out of the route table: one splat route covers every resource page.
+    const pages = Object.keys(PUBLIC_ROUTES).filter((path) => !resourcePages.has(path));
+    const known = [...pages, ...PRIVATE_PATHS, "/resources/*", "*"];
+    expect(routes.map((r) => r.path).sort()).toEqual(known.sort());
+    for (const path of resourcePages.keys()) {
+      const match = routes.find((r) => matchPath({ path: r.path, caseSensitive: true }, path));
+      expect(match.path, path).toBe("/resources/*");
+    }
   });
 });
 
