@@ -179,7 +179,7 @@ DFWSC's own billing Customers (platform Stripe account), written by the New Clie
 Per-form baseline for the client onboarding, as for `sales_lead_sync_state`.
 
 ### `contact_stripe_sync_books`
-CardDAV sync-token per address book for the contact card to billing Customer sync (`CONTACT_STRIPE_SYNC=true`, docs/BACKEND.md section 11). **PK** `addressbook`; `syncToken` (NULL forces a full scan), `syncedAt`, `updatedAt`.
+CardDAV sync-token per address book for the contact card to billing Customer sync (`CONTACT_STRIPE_SYNC=true`, docs/BACKEND.md section 11). **PK** `addressbook`; `syncToken` (NULL forces a full scan), `syncedAt`, `updatedAt`. `syncedAt` moves only when a new token is stored (an unchanged token is not rewritten, and a retryable push failure keeps the old one), so an old value does not by itself mean the sync has stalled.
 
 ### `contact_stripe_sync_cards`
 Per onboarding contact card (`dfwsc-client-*`) linked to a billing Customer. **PK** `contactUid`; `clientCode`, `stripeCustomerId` (plain index), `href`, `etag`, `lastHash` and `fieldHashes` (jsonb: sha256 per mapped Stripe field name/email/phone/address, never the values), `baselineAt` (NULL = card not seen yet, deleted, or reset), `baselineResetAt` (set when the automation rewrote the card; a cycle that started earlier must not overwrite the row), `lastPushedAt`, `lastError` (PII-free code) and `lastErrorHash` (a non-retryable error is retried only when the card hash differs), `createdAt`, `updatedAt`. Nothing on `clients` or `payment_ledger`.
