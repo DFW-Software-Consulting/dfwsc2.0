@@ -133,6 +133,8 @@ jobs:
         run: docker build -t dfwsc-web:ci -f front/Dockerfile front
       - name: Build backup Docker image
         run: docker build -t dfwsc-backup:ci -f backup/Dockerfile backup
+      - name: Check image size budgets
+        run: bash scripts/check-image-sizes.sh dfwsc-api:ci dfwsc-web:ci dfwsc-backup:ci
 
   # --- Checks mirrored from the local git hooks ---
 

@@ -37,7 +37,7 @@ Fastify + TypeScript API for the DFW Software Consulting payment portal: Stripe 
 
 ## Running locally
 
-The recommended path is the Docker dev stack from the repository root (`make up-build`; see the root [README.md](../README.md)). To run the API directly:
+The recommended path is the Docker dev stack from the repository root (`make up`; see the root [README.md](../README.md)). To run the API directly:
 
 ```bash
 cp ../.env.example ../.env      # the API reads the repo-root .env outside production

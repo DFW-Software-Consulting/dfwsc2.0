@@ -5,9 +5,10 @@ Entries go newest first.
 ## Production backend image build hits `/app/node_modules` EACCES
 - Signature: `npm ci` fails in `backend/Dockerfile` with `EACCES: permission denied, rmdir '/app/node_modules/.bin'` under `node:24-alpine`.
 - Cause: the local `node:24-alpine` tag had been overwritten by an earlier app image: `docker-compose.dev.yml` names the built API image `node:24-alpine`. That effective image defaulted to UID 1000 (`node`), while `/app` and copied dependency files were root-owned during build. The official `node:24-alpine` base itself has no `USER` instruction.
-- Fix: explicitly set `USER root` in both the `builder` and `production` stages before dependency installation/build steps; keep `USER node` for the production runtime.
+- Fix: explicitly set `USER root` in both the `builder` and `production` stages before dependency installation/build steps; keep `USER node` for the production runtime. Root cause removed 2026-12-22: the `build:` keys for `api` and `web` are gone from `docker-compose.base.yml`, so the dev stack no longer tags anything as `node:24-alpine`.
+- Guard: `docker compose -f docker-compose.base.yml -f docker-compose.dev.yml build --dry-run` reports "No services to build".
 - Status: fixed
-- Recovery: refresh the official base with `docker pull node:24-alpine`, or build with `--pull` so the build does not use an overwritten local tag.
+- Recovery (a tag already overwritten on a machine stays so until refreshed): `docker pull node:24-alpine`, or build with `--pull`.
 - Date: 2026-12-20
 
 ## Resource search reverts a middle edit and moves the caret

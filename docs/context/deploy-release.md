@@ -8,6 +8,9 @@ Authoritative detail: the deployment guide in `docs/` (it has production specifi
 - Prod compose services: `migrator` (runs migrations once, API waits for it), `api`, a Redis instance, and a `backup` image (`backup/`) that dumps the database on a cron schedule, optionally uploading to object storage.
 - The database is provisioned outside the compose file (PostgreSQL 17); point `DATABASE_URL` at it.
 - Backend image: multi-stage `backend/Dockerfile` on Node 24, production target runs as a non-root user with `node dist/index.js`.
+- The production target has no `.map` or `.d.ts` files under `node_modules`. It installs `dependencies` plus their optional peers (`npm ci --omit=dev` keeps lockfile `devOptional` entries: `@types/pg`, `@types/node`, `undici-types`). `drizzle-kit` is a devDependency: migrations run from the `builder` target (the `migrator` service), not the `api` container. Enabling `--enable-source-maps` would need the maps back.
+- Image size budgets: `scripts/check-image-sizes.sh`, run at the end of the CI `build` job. It measures the final filesystem (`docker export`), so clean up in the stage or `RUN` that creates files. Change a budget by editing the table in the script and saying why in the PR.
+- Every prod compose service uses the `x-logging` anchor (json-file, 10 MB x 3). Add `logging: *default-logging` to a new service.
 
 ## Release checklist for changes
 1. Schema change: include the generated migration; it runs through the `migrator` on deploy (see [db-migrations.md](db-migrations.md)).

@@ -3,7 +3,7 @@
 Authoritative detail: [docs/DEVELOPMENT.md](../DEVELOPMENT.md) and [CLAUDE.md](../../CLAUDE.md). Env var names: [docs/ENVIRONMENT.md](../ENVIRONMENT.md) and `.env.example`.
 
 ## Commands
-- `make up-build` then `make up`: dev stack (api, web, db, redis, mailhog, stripe-cli, loki, alloy) from `docker-compose.base.yml` plus `docker-compose.dev.yml`. The dev file is an override and does not work alone. See `Makefile` for all targets.
+- `make up`: dev stack (api, web, db, redis, mailhog, stripe-cli, loki, alloy) from `docker-compose.base.yml` plus `docker-compose.dev.yml`. Neither file works alone: the dev file is an override, and it supplies `image` and `command` for `api` and `web`, which run on the stock `node:24-alpine` (nothing is built, so `make up-build` is the same as `make up`). See `Makefile` for all targets.
 - `make test-back` runs backend tests in the running `api` container; `make test-front` runs frontend tests on the host; `make coverage` enforces thresholds from `backend/vitest.config.ts`.
 - Single backend test: `docker compose -f docker-compose.base.yml -f docker-compose.dev.yml exec api npx vitest run <file>`.
 - `npm run lint` (Biome) at root; CI also runs `npx eslint src` in `front/`, which the pre-push hook does not, so run `cd front && npm run lint` for frontend changes.

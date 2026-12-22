@@ -10,7 +10,7 @@ The dev stack is two compose files used together; `docker-compose.dev.yml` is an
 
 ```sh
 cp .env.example .env     # then edit
-make up-build            # first run; later: make up
+make up                  # the dev stack uses stock images; nothing to build
 ```
 
 `.env.example` points `DATABASE_URL` at host `db`, which resolves only inside the stack.
@@ -35,7 +35,7 @@ The dev `api` container runs with `NODE_ENV=development`, so it applies migratio
 
 | Target | Does |
 |--------|------|
-| `make up` / `up-build` / `down` / `down-v` | Start (optionally build), stop, stop and delete volumes (destroys `pgdata`). |
+| `make up` / `up-build` / `down` / `down-v` | Start (both `up` targets; there is nothing to build), stop, stop and delete volumes (destroys `pgdata`). |
 | `make logs` / `ps` / `sh` | API logs, container list, shell in `api`. |
 | `make dev-backend` / `dev-frontend` | Run the API or Vite on the host. |
 | `make test` | `test-front` then `test-back`. |
@@ -125,7 +125,7 @@ Runs on pull requests and on pushes to `main`; a newer run on the same ref cance
 | `lint` | `npm run lint`, frontend ESLint, and `npm audit` for backend and frontend (non-blocking: ends in `|| true`). |
 | `typecheck` | Backend `tsc --noEmit` for both tsconfigs, and the frontend build. |
 | `test` | Postgres 17 service, `npm run db:migrate`, backend `test:coverage` (thresholds enforced), frontend tests. |
-| `build` | After `lint`, `typecheck` and `test`: builds the backend, frontend and backup images. |
+| `build` | After `lint`, `typecheck` and `test`: builds the backend, frontend and backup images, then checks their size budgets (`bash scripts/check-image-sizes.sh`). |
 | `prod-compose-build` | `docker compose -f docker-compose.prod.yml config -q` and `build`, with dummy values. |
 | `secrets` | `secretlint` over the whole repository. |
 | `commitlint` | Pull requests only: lints every commit message in the PR range. |
