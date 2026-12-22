@@ -131,6 +131,11 @@ jobs:
         run: docker build -t dfwsc-api:ci -f backend/Dockerfile backend
       - name: Build frontend Docker image
         run: docker build -t dfwsc-web:ci -f front/Dockerfile front
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Smoke-test frontend nginx behaviour
+        run: bash front/scripts/smoke-nginx.sh dfwsc-web:ci
       - name: Build backup Docker image
         run: docker build -t dfwsc-backup:ci -f backup/Dockerfile backup
 

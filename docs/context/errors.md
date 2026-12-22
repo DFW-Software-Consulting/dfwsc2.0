@@ -2,6 +2,21 @@
 
 Entries go newest first.
 
+## Dead-code gate fails on GitHub but passes locally
+- Signature: the `fallow` job reports Unused devDependencies `@fontsource-variable/inter` and Unresolved imports `@fontsource-variable/inter/wght.css?raw` (`src/__tests__/interFont.test.js`), and warns `node_modules directory not found`.
+- Cause: the hosted job runs on a bare checkout. A query import of a package file such as `?raw` cannot be resolved without installed packages, and the package then looks unused.
+- Fix: in tests, read package files from disk through Node's resolver (`createRequire(import.meta.url).resolve` plus `readFileSync`).
+- Reproduce: run the job's command in a clean export of the commit with nothing installed.
+- Status: fixed
+- Date: 2026-12-22
+
+## nginx smoke test cannot bind its host port
+- Signature: `smoke-nginx.sh` stops at `docker run` with `failed to bind host port 127.0.0.1:<port>/tcp: address already in use`.
+- Cause: the script guessed a port and only checked `ss` for listeners; a socket that is bound but not listening, or one opened after the check, still holds the port.
+- Fix: publish with an empty host port (`127.0.0.1::80`) and read the assigned one with `docker port`.
+- Status: fixed
+- Date: 2026-12-22
+
 ## Production backend image build hits `/app/node_modules` EACCES
 - Signature: `npm ci` fails in `backend/Dockerfile` with `EACCES: permission denied, rmdir '/app/node_modules/.bin'` under `node:24-alpine`.
 - Cause: the local `node:24-alpine` tag had been overwritten by an earlier app image: `docker-compose.dev.yml` names the built API image `node:24-alpine`. That effective image defaulted to UID 1000 (`node`), while `/app` and copied dependency files were root-owned during build. The official `node:24-alpine` base itself has no `USER` instruction.

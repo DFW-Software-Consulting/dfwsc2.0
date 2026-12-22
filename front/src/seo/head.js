@@ -1,4 +1,4 @@
-import { canonicalUrl, OG_IMAGE, SITE_NAME, THEME_COLOR } from "./meta.js";
+import { canonicalUrl, OG_IMAGE, SITE_NAME, THEME_COLOR } from "./site.js";
 
 const meta = (key, value, content) => ({ tag: "meta", attrs: { [key]: value, content } });
 

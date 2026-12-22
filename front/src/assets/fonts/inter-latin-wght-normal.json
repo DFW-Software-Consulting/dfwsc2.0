@@ -1,0 +1,8 @@
+{
+  "source": "@fontsource-variable/inter@5.3.2 files/inter-latin-wght-normal.woff2",
+  "weights": [400, 900],
+  "features": "calt ccmp dnom frac kern locl mark mkmk numr pnum tnum",
+  "codePoints": "0000, 0020-007E, 00A0-00AC, 00AE-00FF, 0131, 0152-0153, 02BB-02BC, 02C6, 02DA, 02DC, 0300-0301, 0303-0304, 0308-0309, 0323, 2002, 2009, 200B, 2013-2014, 2018-201A, 201C-201E, 2022, 2026, 2032-2033, 2039-203A, 2044, 20AC, 2122, 2191, 2193, 2212, FEFF",
+  "bytes": 36292,
+  "sha256": "ce6902312ed3c341fc2d85c20fa8bd4588c836b13934733813f5a0f9b9c044fc"
+}

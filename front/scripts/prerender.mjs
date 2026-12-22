@@ -5,8 +5,8 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { canonicalUrl, fileFor, INDEXABLE_PATHS } from "../src/seo/meta.js";
-import { pageAssets } from "./page-assets.mjs";
-import { verifyBuild } from "./verify-build.mjs";
+import { fontPreload, pageAssets } from "./page-assets.mjs";
+import { verifyAssets, verifyBuild } from "./verify-build.mjs";
 
 export function renderSitemap() {
   // lastmod is left out on purpose: build time says nothing about when a page changed.
@@ -23,9 +23,8 @@ export async function prerender({ clientDir, serverDir }) {
   const HEAD_MARKER = "<!--seo-head-->";
   const ROOT_MARKER = '<div id="root"></div>';
 
-  const { render, renderHead, NOT_FOUND_META, PUBLIC_ROUTES, SHELL_META } = await import(
-    serverEntry
-  );
+  const { render, renderHead, FONT_URL, NOT_FOUND_META, PUBLIC_ROUTES, SHELL_META } =
+    await import(serverEntry);
 
   const template = await readFile(join(clientDir, "index.html"), "utf8");
   for (const marker of [HEAD_MARKER, ROOT_MARKER]) {
@@ -38,9 +37,10 @@ export async function prerender({ clientDir, serverDir }) {
   const manifest = JSON.parse(await readFile(join(clientDir, ".vite", "manifest.json"), "utf8"));
   const pageLinks = (path) => pageAssets(manifest, path, template);
 
+  const preload = fontPreload(FONT_URL);
   const fill = (head, body = "", assets = "") =>
     template
-      .replace(HEAD_MARKER, head)
+      .replace(HEAD_MARKER, `${preload}\n    ${head}`)
       .replace("</head>", assets ? `  ${assets}\n  </head>` : "</head>")
       .replace(ROOT_MARKER, `<div id="root">${body}</div>`);
 
@@ -75,4 +75,5 @@ export async function prerender({ clientDir, serverDir }) {
 
   await rm(join(clientDir, ".vite"), { recursive: true, force: true });
   await verifyBuild(clientDir);
+  await verifyAssets(clientDir);
 }
