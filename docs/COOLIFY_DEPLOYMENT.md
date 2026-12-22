@@ -74,7 +74,7 @@ The application deploys to Coolify as two independent resources, plus a database
   - `VITE_API_URL` (default `/api/v1`; keep the default so calls go through the nginx proxy).
   - `VITE_ANALYTICS_SRC` and `VITE_ANALYTICS_DOMAIN` (optional, set together). The image derives the analytics origin from the script URL and limits the CSP script and connection sources to it. Redeploy after changing either, because Vite bakes them into the static assets.
 - **Dependencies**: the API must be reachable on the `coolify` network as `dfwsc-api:4242`.
-- **Healthcheck**: configure an HTTP check on `/` in Coolify. It is not defined in the repository.
+- **Healthcheck**: configure an HTTP check on `/healthz` in Coolify (204, empty body, not access-logged). It is not defined in the repository.
 
 ## Dockerfiles
 
@@ -92,12 +92,12 @@ The Dockerfiles are the source of truth; they are not copied here because the co
 
 - **Prerendered marketing pages**: `/`, `/pricing`, `/team` and `/privacy` are served from the files the build prerenders (`index.html`, `pricing.html`, `team.html`, `privacy.html`). A trailing slash on the last three redirects (301) to the clean path. Keep this list in sync with `PUBLIC_ROUTES` in `front/src/seo/meta.js`.
 - **Client-rendered routes**: `/admin`, `/demos`, `/onboard`, `/payment-success`, `/payment-cancel`, `/onboarding-success`, `/regenerate-key` and `/request-key-regeneration` get the SPA shell `spa.html`, sent with `X-Robots-Tag: noindex, nofollow`.
-- **Real 404s**: any other path that is not a real file returns the `404.html` page with status 404 and `noindex`, not the app. Static files such as `robots.txt`, `sitemap.xml` and `llms.txt` are served as files.
+- **Real 404s**: any other path that is not a real file returns status 404, not the app. Extension-less and `.html` paths get the `404.html` page with `noindex`; paths with another file extension and dot-segments (except under `/.well-known/`), as well as direct `.gz`/`.br` requests, get a short plain-text body. Static files such as `robots.txt`, `sitemap.xml` and `llms.txt` are served as files.
 - **`/docs`**: `/docs` and `/docs.html` redirect (301) to a Nextcloud Collective page on `cloud.dfwsc.com`.
-- **Caching**: `/assets/*` is `public, max-age=31536000, immutable` only when served successfully; a missing asset returns a plain-text 404 with `no-store` (so a stale tab after a deploy gets an error, not HTML), and every 404 is `no-store`. `*.html` and `theme-init.js` are `no-cache`.
+- **Caching**: `/assets/*` is `public, max-age=31536000, immutable` only when served successfully; a missing asset returns a plain-text 404 with `no-store` (so a stale tab after a deploy gets an error, not HTML), and every 404 is `no-store`. `*.html` and `theme-init.js` are `no-cache`; unhashed icons and images are `public, max-age=86400`.
 - **API proxy**: `/api/` is proxied to `http://dfwsc-api:4242` (the compose alias on the `coolify` network), resolved at request time through Docker's resolver, with `X-Forwarded-For`, `X-Real-IP` and `X-Forwarded-Proto` set. Timeouts: connect 10 s, read 30 s, send 10 s; request bodies up to 10 MB.
 - **Security headers**: `nosniff`, `X-Frame-Options: DENY`, referrer and permissions policies, HSTS (two years, include subdomains) and a Content-Security-Policy. The CSP `connect-src` hardcodes `https://api.dfwsc.com` besides `'self'`, so serving the site against another API host needs an `nginx.conf` change.
-- **Compression**: gzip for text, JSON, XML and SVG.
+- **Compression**: the image build precompresses text files (gzip) and `/assets/*.js` and `*.css` (also brotli) with `front/scripts/precompress.mjs`; nginx serves those files according to `Accept-Encoding`. Responses without a precompressed file are gzipped on the fly (text, JSON, XML and SVG).
 
 ## Deployment Sequence
 

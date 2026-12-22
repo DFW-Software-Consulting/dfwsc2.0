@@ -17,7 +17,10 @@ Marketing pages are rendered to static HTML during `vite build`; everything else
 - Public pages are served at clean URLs. The resource prefix only resolves to emitted directory/category/tool files; those files and the other prerenders are internal. Existing resource slugs with a trailing slash redirect with the query preserved; missing or removed slugs (even with a trailing slash) return 404.
 - Directory URLs with a query string have a clean `/resources` canonical and `noindex, follow` (nginx `X-Robots-Tag` and client head). Filters do not add sitemap entries. Empty category guides can be browsed but use `noindex,follow` and stay out of the sitemap.
 - Portal routes (`admin`, `demos`, `onboard`, payment and key routes) are served from `spa.html` with `X-Robots-Tag: noindex, nofollow`; `404.html` also carries it.
-- Unknown paths: real 404 with the not-found page. `/assets/*` misses return a plain-text 404; any non-200 asset response is `no-store`, hashed 200s are immutable.
+- Unknown extension-less (or `.html`) paths: real 404 with the not-found page. `/assets/*` misses, unknown paths with any other file extension, dot-segments (except under `/.well-known/`) and direct `.gz`/`.br` requests get a 10-byte plain-text 404, `no-store`. Any non-200 asset response is `no-store`, hashed 200s are immutable; unhashed icons and images are cached for a day.
+- `/healthz` answers 204 and is not access-logged.
+- Compression is done at image build: `scripts/precompress.mjs` writes `.gz` for text files and `.br` for `assets/*.{js,css}`. `gzip_static` serves `.gz`; brotli is stock nginx, a `try_files $uri$br_suffix` in the JS/CSS locations plus server-level `Content-Encoding`/`Vary` from maps (keep `gzip off` there, or nginx compresses the `.br` again). A new asset type served with brotli needs its own location with the right `default_type`.
+- A new regex location must go after the `.gz`/`.br`/dot-segment one and must not capture `/api/`.
 - The CSP header in `front/nginx.conf` restricts every fetch directive (`default-src`, `script-src`, `style-src`, `img-src`, `font-src`, `connect-src`) plus `frame-ancestors`, so a new third-party script, style, image, font or API host needs an nginx edit.
 - `/docs` redirects to an external guide. Keep nginx paths in step with `meta.js` and `routes.js`; `__tests__/seoMeta.test.js` checks route coverage and `dockerfile.test.js` reads the config.
 
@@ -30,4 +33,5 @@ Server render has no `window`, `matchMedia`, WebGL, or storage. Guards in the co
 
 ## Verify
 - `cd front && npm run build` (runs prerender and `verifyBuild`), then `node scripts/verify-build.mjs build-dist`. It verifies page content/style markers, clean canonicals on indexable pages, noindex on thin categories, and the sitemap's exact canonical URL set.
+- nginx behaviour: `docker build -t dfwsc-web:ci -f front/Dockerfile front && bash front/scripts/smoke-nginx.sh dfwsc-web:ci` (CI `build` job runs it).
 - Unit: `npx vitest run src/__tests__/prerender.test.jsx src/__tests__/verifyBuild.test.js src/__tests__/seoMeta.test.js`.
