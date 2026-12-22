@@ -189,7 +189,7 @@ describe("Team", () => {
 
   it("renders an unlinked photo with an icon-free badge when no LinkedIn profile is on file", () => {
     const { container } = renderWithProviders(
-      <MemberPhoto name="No Profile" image="/member.jpg" linkedin={null} />
+      <MemberPhoto name="No Profile" image={{ src: "/member.jpg" }} linkedin={null} />
     );
 
     expect(container.querySelector("a")).toBeNull();
@@ -201,7 +201,7 @@ describe("Team", () => {
   it("wraps a member's photo and badge in one LinkedIn link that opens a new tab", () => {
     const href = "https://www.linkedin.com/in/test-member";
     const { container } = renderWithProviders(
-      <MemberPhoto name="Test Member" image="/member.jpg" linkedin={href} />
+      <MemberPhoto name="Test Member" image={{ src: "/member.jpg" }} linkedin={href} />
     );
 
     const links = container.querySelectorAll("a");

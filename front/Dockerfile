@@ -18,6 +18,9 @@ RUN npm run build
 # Fail the image build if the prerendered pages nginx routes to are missing.
 RUN node scripts/verify-build.mjs build-dist
 
+# Compress once at build time; nginx serves the .gz/.br siblings (see nginx.conf).
+RUN node scripts/precompress.mjs build-dist
+
 # The analytics script and its Plausible-compatible event endpoint share an
 # origin. Derive that exact origin at build time so CSP permits only the
 # configured service (and remains restrictive when analytics is disabled).
@@ -26,15 +29,18 @@ RUN ANALYTICS_ORIGIN="$(node -e 'const source = process.env.VITE_ANALYTICS_SRC; 
     && ! grep -q '__ANALYTICS_ORIGIN__' nginx.production.conf
 
 FROM nginx:alpine AS production
-COPY --from=builder /app/build-dist /usr/share/nginx/html
-COPY --from=builder /app/nginx.production.conf /etc/nginx/conf.d/default.conf
+# --chown here rather than a later "chown -R", which would store the site a second time.
+COPY --from=builder --chown=nginx:nginx /app/build-dist /usr/share/nginx/html
+COPY --from=builder --chown=nginx:nginx /app/nginx.production.conf /etc/nginx/conf.d/default.conf
 
 # Run nginx as the non-root 'nginx' user. Make the paths nginx must write to
-# (static root, conf, and the cache/temp dirs) owned by that user and relocate
-# the pid file to a writable path. Without this the container crash-loops with
-# EACCES on /var/cache/nginx/client_temp and /run/nginx.pid, leaving Traefik
-# with no healthy backend (the site then returns a 404).
-RUN chown -R nginx:nginx /usr/share/nginx/html /etc/nginx/conf.d /var/cache/nginx \
+# (the conf directory and the cache/temp dirs; the site and conf are already owned
+# by it through COPY --chown) owned by that user and relocate the pid file to a
+# writable path. Without this the container crash-loops with EACCES on
+# /var/cache/nginx/client_temp and /run/nginx.pid, leaving Traefik with no healthy
+# backend (the site then returns a 404).
+RUN chown nginx:nginx /etc/nginx/conf.d \
+    && chown -R nginx:nginx /var/cache/nginx \
     && sed -i 's#pid .*nginx\.pid;#pid /tmp/nginx.pid;#' /etc/nginx/nginx.conf
 
 USER nginx
