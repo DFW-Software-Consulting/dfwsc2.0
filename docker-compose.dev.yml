@@ -15,6 +15,9 @@ services:
     deploy:
       resources:
         limits:
+          # Backend tests use one worker per CPU. 4 workers beside the dev server peaked
+          # near 1.8 GB of the 2 GB. Docker rejects more CPUs than the host has.
+          cpus: "${API_DEV_CPUS:-4.0}"
           memory: 2G
     volumes:
       - ./backend:/app

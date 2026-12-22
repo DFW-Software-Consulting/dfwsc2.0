@@ -10,7 +10,7 @@ The dev stack is two compose files used together; `docker-compose.dev.yml` is an
 
 ```sh
 cp .env.example .env     # then edit
-make up-build            # first run; later: make up
+make up                  # the dev stack uses stock images; nothing to build
 ```
 
 `.env.example` points `DATABASE_URL` at host `db`, which resolves only inside the stack.
@@ -35,7 +35,7 @@ The dev `api` container runs with `NODE_ENV=development`, so it applies migratio
 
 | Target | Does |
 |--------|------|
-| `make up` / `up-build` / `down` / `down-v` | Start (optionally build), stop, stop and delete volumes (destroys `pgdata`). |
+| `make up` / `up-build` / `down` / `down-v` | Start (both `up` targets; there is nothing to build), stop, stop and delete volumes (destroys `pgdata`). |
 | `make logs` / `ps` / `sh` | API logs, container list, shell in `api`. |
 | `make dev-backend` / `dev-frontend` | Run the API or Vite on the host. |
 | `make test` | `test-front` then `test-back`. |
@@ -54,10 +54,19 @@ Other scripts: `npm run reset:test-data` and `reset:test-data:dry` (resets the l
 
 | Suite | Command | Notes |
 |-------|---------|-------|
-| Backend | `make test-back` | Vitest, serial files (`fileParallelism: false`), 30 s timeouts. Needs a real Postgres through `DATABASE_URL`; the dev container supplies it. Root `npm test` refuses to run without `DATABASE_URL` (`test:back:guarded`). |
+| Backend | `make test-back` | Vitest, test files in parallel with one database per worker ([below](#parallel-backend-tests)), 30 s timeouts. Needs a real Postgres through `DATABASE_URL`; the dev container supplies it. Root `npm test` refuses to run without `DATABASE_URL` (`test:back:guarded`). |
 | Backend coverage | `make coverage` | Thresholds in `backend/vitest.config.ts`: statements 87, branches 79, functions 82, lines 87. This is the gate CI and the pre-push hook enforce. |
 | Frontend | `make test-front` or `cd front && npm test` | Vitest with jsdom; setup in `front/src/test/setup.js`. Includes guard tests that read the Dockerfile and nginx config. |
 | Frontend lint | `cd front && npx eslint src` | ESLint (react-hooks) plus Biome via `npm run lint`. |
+
+### Parallel backend tests
+
+Test files run in parallel. A global setup creates one database per worker from the one named in `DATABASE_URL` (`<name>_vitest_w<n>`), migrates it, marks it with a database comment, and drops it when the run ends. Leftovers from a killed run are dropped at the start of the next parallel run (a serial run does not connect for cleanup). Cleanup drops marked databases only; the one other drop is of a database the setup has just created and could not mark. The database in `DATABASE_URL` itself is not written to by a parallel run. When `<name>` is longer than 51 characters, its place in `<name>_vitest_w<n>` is taken by its first 42 characters, `_` and the first 8 hex characters of the SHA-256 of the full name. Known limit: if the setup's own connection is cut during a run (for example by `idle_session_timeout`), its lock is released, and a second run started meanwhile can remove the first run's worker databases; the first run then fails and has to be rerun. If marking a new worker database fails, the setup drops that database again. One can still be left unmarked if the admin connection is lost, so the drop cannot run either; if the drop itself fails while that connection is alive (a server-side error; the run then prints one line on stderr naming the database); if the answer to `CREATE DATABASE` is lost although the server created it; or if the run is killed between creating and marking. Later runs are then serial and name the database; drop it by hand to restore parallel runs.
+
+- Worker count: the CPUs available to the process (cgroup and affinity limits count), limited by the memory limit, at most 8. Memory is counted in shares of 320 MiB: one per worker, one for the main test process and one for whatever else shares the limit (the dev server in the dev container). Under four shares (1280 MiB) a run is serial.
+- The dev `api` container is limited to 4 CPUs and 2 GB, so it runs 4 workers. On a machine with fewer than 4 CPUs Docker refuses that limit: set `API_DEV_CPUS` (for example `API_DEV_CPUS=2`) in the root `.env`. Recreate the container (`make up`) after changing it. More CPUs need more memory too.
+- `TEST_WORKERS=<n>` (1 to 16) overrides it. `TEST_WORKERS=1` runs the files one at a time on the database in `DATABASE_URL`, creating nothing. It works with `make test-back` and `make coverage`: `make test-back TEST_WORKERS=1`.
+- The run is serial, and says why, when this process has resources for one worker only, the database role lacks `CREATEDB`, Postgres cannot be reached, another run is using the worker databases, `DATABASE_URL` is not a `postgresql://` URL with a plain database name (letters, digits, `_`, `-`, not ending in `_vitest_w<n>`), or a database with a worker name exists without the harness's mark (it is left alone; drop it by hand if it is a leftover of a run that could not mark or remove it).
 
 Backend tests run with `NODE_ENV=test` and the values pinned in `vitest.config.ts`. Nextcloud and Stripe are replaced by fakes in `backend/src/__tests__/helpers/`; no test needs real Nextcloud or Stripe access. `smtp-mailhog.test.ts` sets its own SMTP values and does not need the MailHog container. MailHog (UI on port 8025) is only for viewing mail sent from the dev stack.
 
@@ -124,8 +133,8 @@ Runs on pull requests and on pushes to `main`; a newer run on the same ref cance
 |-----|----------------|
 | `lint` | `npm run lint`, frontend ESLint, and `npm audit` for backend and frontend (non-blocking: ends in `|| true`). |
 | `typecheck` | Backend `tsc --noEmit` for both tsconfigs, and the frontend build. |
-| `test` | Postgres 17 service, `npm run db:migrate`, backend `test:coverage` (thresholds enforced), frontend tests. |
-| `build` | After `lint`, `typecheck` and `test`: builds the backend, frontend and backup images. |
+| `test` | Postgres 17 service, `npm run db:migrate`, backend `test:coverage` (thresholds enforced, files in parallel), frontend tests. |
+| `build` | After `lint` and `typecheck`, alongside `test`: builds the backend, frontend and backup images, smoke-tests the frontend image's nginx behaviour (`bash front/scripts/smoke-nginx.sh dfwsc-web:ci`), then checks the image size budgets (`bash scripts/check-image-sizes.sh`). A failing test no longer skips the image build; branch protection on `main` requires both `test` and `build`, so it still blocks the merge. |
 | `prod-compose-build` | `docker compose -f docker-compose.prod.yml config -q` and `build`, with dummy values. |
 | `secrets` | `secretlint` over the whole repository. |
 | `commitlint` | Pull requests only: lints every commit message in the PR range. |

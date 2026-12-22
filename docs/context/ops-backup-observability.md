@@ -10,7 +10,8 @@ Release and compose shape: [deploy-release.md](deploy-release.md). Backup guide 
 - Restore: `scripts/restore.sh` needs `RESTORE_CONFIRM=yes`, takes a local path, `s3://` URL or basename, and overwrites the target database. Use `make backup-restore FILE=... RESTORE_CONFIRM=yes` or `docker exec` into the backup container. Rehearse per BACKUP.md; never test on live data. Restore refuses a dump without the "dump complete" trailer, runs in one transaction with `ON_ERROR_STOP`, and asks for the database name on a TTY. `backup.sh` deletes `.partial` files older than 24 h. Makefile helpers: `backup-build`, `backup-shell`, `backup-now`, `backup-list`.
 
 ## Dev log aggregation (`observability/`)
-- `loki` and `alloy` are services in `docker-compose.base.yml`; the prod compose file has neither. Loki publishes port 3100 (can clash with another local Loki).
+- `loki` and `alloy` are services in `docker-compose.base.yml`; the prod compose file has neither. Loki publishes port 3100 (can clash with another local Loki). Loki keeps 7 days, set by retention flags on its `command` in `docker-compose.base.yml`.
+- Production container logs are capped per service in `docker-compose.prod.yml` (json-file, 10 MB x 3), so older lines are dropped.
 - `observability/config.alloy` discovers Docker containers through the Docker socket and pushes to Loki with labels `container`, `stream` and `service` (the compose service name). Query by those labels.
 
 ## Health and metrics (`backend/src/routes/`)

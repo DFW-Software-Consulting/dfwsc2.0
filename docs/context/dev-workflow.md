@@ -3,7 +3,7 @@
 Authoritative detail: [docs/DEVELOPMENT.md](../DEVELOPMENT.md) and [CLAUDE.md](../../CLAUDE.md). Env var names: [docs/ENVIRONMENT.md](../ENVIRONMENT.md) and `.env.example`.
 
 ## Commands
-- `make up-build` then `make up`: dev stack (api, web, db, redis, mailhog, stripe-cli, loki, alloy) from `docker-compose.base.yml` plus `docker-compose.dev.yml`. The dev file is an override and does not work alone. See `Makefile` for all targets.
+- `make up`: dev stack (api, web, db, redis, mailhog, stripe-cli, loki, alloy) from `docker-compose.base.yml` plus `docker-compose.dev.yml`. Neither file works alone: the dev file is an override, and it supplies `image` and `command` for `api` and `web`, which run on the stock `node:24-alpine` (nothing is built, so `make up-build` is the same as `make up`). See `Makefile` for all targets.
 - `make test-back` runs backend tests in the running `api` container; `make test-front` runs frontend tests on the host; `make coverage` enforces thresholds from `backend/vitest.config.ts`.
 - Single backend test: `docker compose -f docker-compose.base.yml -f docker-compose.dev.yml exec api npx vitest run <file>`.
 - `npm run lint` (Biome) at root; CI also runs `npx eslint src` in `front/`, which the pre-push hook does not, so run `cd front && npm run lint` for frontend changes.
@@ -20,10 +20,10 @@ Active only after `npm install` at the root of the checkout. A fresh worktree ha
 `CLAUDE.md`, `.claude/CLAUDE.md`, `AGENTS.md`, `Qwen.md`, `Gemini.md` must be byte-identical (pre-commit, pre-push and CI `docs-sync` all check). Edit `CLAUDE.md`, then copy it to the others (command in `CLAUDE.md`, helper `.claude/sync-docs.sh`).
 
 ## CI (`.github/workflows/ci.yml`)
-Jobs: lint, typecheck, test (Postgres 17, migrate, coverage), build, prod-compose-build, secrets, commitlint, source-guards, docs-sync, fallow (dead-code, baselines in `fallow-baselines/`). Dependency audits are non-blocking.
+Jobs: lint, typecheck, test (Postgres 17, migrate, coverage), build (needs lint and typecheck only, so a failing test does not skip it), prod-compose-build, secrets, commitlint, source-guards, docs-sync, fallow (dead-code, baselines in `fallow-baselines/`). Dependency audits are non-blocking.
 
 ## Gotchas
 - A gitignored `backend/.env` is read during tests (`backend/src/lib/env.ts`) and leaks variables that `vitest.config.ts` does not pin; delete it if auth rate-limit tests fail. Use the root `.env` for dev.
 - Run `npm ci` at root, `backend/` and `front/` in a new worktree before committing.
 - Large localhost cookies can give HTTP 431 from dev servers.
-- Backend tests run serially and need a real Postgres via `DATABASE_URL`.
+- Backend tests run their files in parallel (one database per worker) and need a real Postgres via `DATABASE_URL`; `TEST_WORKERS=1` runs serially. See [testing-backend.md](testing-backend.md).

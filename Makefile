@@ -7,7 +7,7 @@ PROD_COMPOSE := docker compose -f docker-compose.prod.yml
 help:
 	@echo "Common targets:"
 	@echo "  make up           # Start dev stack (api, web, db, mailhog, stripe-cli)"
-	@echo "  make up-build     # Build + start dev stack"
+	@echo "  make up-build     # Same as up (dev stack builds no images)"
 	@echo "  make down         # Stop dev stack"
 	@echo "  make down-v       # Stop dev stack and remove volumes"
 	@echo "  make logs         # Tail app logs"
@@ -65,16 +65,19 @@ test: test-front test-back
 test-front:
 	npm run test --prefix front
 
+# Test files run in parallel, one database per worker; TEST_WORKERS=1 runs them serially.
+TEST_EXEC_ENV = $(if $(TEST_WORKERS),-e TEST_WORKERS=$(TEST_WORKERS))
+
 # Run backend tests using DATABASE_URL the API service gets from Docker Compose
 test-back:
-	$(COMPOSE) exec api npm test
+	$(COMPOSE) exec $(TEST_EXEC_ENV) api npm test
 
 coverage:
-	$(COMPOSE) exec api npm run test:coverage
+	$(COMPOSE) exec $(TEST_EXEC_ENV) api npm run test:coverage
 
 test-up:
 	$(COMPOSE) up -d
-	$(COMPOSE) exec api sh -c "until [ -f node_modules/.bin/vitest ]; do sleep 1; done && npm test"
+	$(COMPOSE) exec $(TEST_EXEC_ENV) api sh -c "until [ -f node_modules/.bin/vitest ]; do sleep 1; done && npm test"
 	npm run test --prefix front
 
 prod:

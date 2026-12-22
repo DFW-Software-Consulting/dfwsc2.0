@@ -124,7 +124,8 @@ jobs:
 
   build:
     runs-on: ubuntu-latest
-    needs: [lint, typecheck, test]
+    # Runs alongside `test`: a failing test does not skip the image build.
+    needs: [lint, typecheck]
     steps:
       - uses: actions/checkout@v7
       - name: Build backend Docker image
@@ -138,6 +139,8 @@ jobs:
         run: bash front/scripts/smoke-nginx.sh dfwsc-web:ci
       - name: Build backup Docker image
         run: docker build -t dfwsc-backup:ci -f backup/Dockerfile backup
+      - name: Check image size budgets
+        run: bash scripts/check-image-sizes.sh dfwsc-api:ci dfwsc-web:ci dfwsc-backup:ci
 
   # --- Checks mirrored from the local git hooks ---
 

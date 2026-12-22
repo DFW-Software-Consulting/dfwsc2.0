@@ -1,8 +1,8 @@
 services:
+  # api and web take their image and command from docker-compose.dev.yml, which is
+  # always used with this file. A `build:` here would tag a production build with
+  # the dev image name (node:24-alpine) and overwrite the official image locally.
   api:
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
     env_file:
       - .env
     environment:
@@ -17,7 +17,6 @@ services:
       redis:
         condition: service_started
     restart: unless-stopped
-    command: sh -c "npx drizzle-kit migrate && npm run start"
     deploy:
       resources:
         limits:
@@ -68,9 +67,6 @@ services:
       - backend
 
   web:
-    build:
-      context: ./front
-      dockerfile: Dockerfile
     ports:
       - "5173:5173"
     depends_on:
@@ -105,7 +101,12 @@ services:
 
   loki:
     image: grafana/loki:3.7.11
-    command: -config.file=/etc/loki/local-config.yaml
+    # Dev logs are kept for 7 days; the image's default config keeps them forever.
+    command: >-
+      -config.file=/etc/loki/local-config.yaml
+      -compactor.retention-enabled=true
+      -compactor.delete-request-store=filesystem
+      -store.retention=168h
     ports:
       - "3100:3100"
     networks:

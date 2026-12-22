@@ -15,13 +15,24 @@ COPY src ./src
 
 RUN npm run build:server
 
+# Runtime dependencies are installed and trimmed in their own stage, so nothing
+# removed here (npm cache, source maps, type declarations) stays in a layer of
+# the final image.
+FROM base AS prod-deps
+ENV NODE_ENV=production
+USER root
+
+COPY package*.json ./
+RUN npm ci --omit=dev \
+  && find node_modules -type f \( -name '*.map' -o -name '*.d.ts' -o -name '*.d.mts' -o -name '*.d.cts' \) -delete
+
 FROM base AS production
 ENV NODE_ENV=production
 WORKDIR /app
 USER root
 
 COPY package*.json ./
-RUN npm ci --omit=dev
+COPY --from=prod-deps /app/node_modules ./node_modules
 
 COPY --from=builder /app/build-dist ./dist
 COPY --from=builder /app/drizzle.config.ts ./drizzle.config.ts
