@@ -134,7 +134,7 @@ Runs on pull requests and on pushes to `main`; a newer run on the same ref cance
 | `lint` | `npm run lint`, frontend ESLint, and `npm audit` for backend and frontend (non-blocking: ends in `|| true`). |
 | `typecheck` | Backend `tsc --noEmit` for both tsconfigs, and the frontend build. |
 | `test` | Postgres 17 service, `npm run db:migrate`, backend `test:coverage` (thresholds enforced, files in parallel), frontend tests. |
-| `build` | After `lint` and `typecheck`, alongside `test`: builds the backend, frontend and backup images, then checks their size budgets (`bash scripts/check-image-sizes.sh`). A failing test no longer skips the image build; branch protection on `main` requires both `test` and `build`, so it still blocks the merge. |
+| `build` | After `lint` and `typecheck`, alongside `test`: builds the backend, frontend and backup images, smoke-tests the frontend image's nginx behaviour (`bash front/scripts/smoke-nginx.sh dfwsc-web:ci`), then checks the image size budgets (`bash scripts/check-image-sizes.sh`). A failing test no longer skips the image build; branch protection on `main` requires both `test` and `build`, so it still blocks the merge. |
 | `prod-compose-build` | `docker compose -f docker-compose.prod.yml config -q` and `build`, with dummy values. |
 | `secrets` | `secretlint` over the whole repository. |
 | `commitlint` | Pull requests only: lints every commit message in the PR range. |
