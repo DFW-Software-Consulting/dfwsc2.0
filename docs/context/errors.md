@@ -2,6 +2,13 @@
 
 Entries go newest first.
 
+## Vitest reports an uncaught 57P01 although every test passed
+- Signature: `Vitest caught 1 unhandled error` ... `Uncaught Exception: error: terminating connection due to administrator command` (`code: '57P01'`), originating in `payment-ledger-migration-0025.test.ts`. Intermittent.
+- Cause: `pg` `pool.end()` resolves before the server has closed the sessions. The teardown's `DROP DATABASE ... WITH (FORCE)` could then terminate one, and `pg-pool` emits that as `error` on a pool with no listener.
+- Fix: add an `error` listener to the scratch pool before ending it. Any test that force-drops a database right after `end()` needs the same.
+- Status: fixed
+- Date: 2026-12-22
+
 ## Dead-code gate fails on GitHub but passes locally
 - Signature: the `fallow` job reports Unused devDependencies `@fontsource-variable/inter` and Unresolved imports `@fontsource-variable/inter/wght.css?raw` (`src/__tests__/interFont.test.js`), and warns `node_modules directory not found`.
 - Cause: the hosted job runs on a bare checkout. A query import of a package file such as `?raw` cannot be resolved without installed packages, and the package then looks unused.
