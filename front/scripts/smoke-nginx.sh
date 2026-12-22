@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Smoke test for the web image's nginx behaviour (compression, caching, 404s, routes).
 # Usage: front/scripts/smoke-nginx.sh <image-tag>
-# Needs docker, curl, node and ss. Creates and removes its own container and network.
+# Needs docker, curl and node. Creates and removes its own container and network.
 set -euo pipefail
 
 image="${1:?usage: smoke-nginx.sh <image-tag>}"
@@ -21,20 +21,13 @@ fail() {
   failures=$((failures + 1))
 }
 
-port=""
-for _ in $(seq 1 50); do
-  candidate=$((20000 + RANDOM % 20000))
-  if ! ss -ltnH "sport = :$candidate" | grep -q .; then
-    port=$candidate
-    break
-  fi
-done
-[ -n "$port" ] || { echo "no free port found" >&2; exit 1; }
-base="http://127.0.0.1:$port"
-
 # A user-defined network has Docker DNS, so the /api/ upstream fails fast with 502.
 docker network create "$name" >/dev/null
-docker run -d --name "$name" --network "$name" -p "127.0.0.1:$port:80" "$image" >/dev/null
+docker run -d --name "$name" --network "$name" -p "127.0.0.1::80" "$image" >/dev/null
+# Docker picks the host port, so it cannot already be in use.
+port="$(docker port "$name" 80/tcp | sed -n '1s/.*://p')" || port=""
+[[ "$port" =~ ^[0-9]+$ ]] || { docker logs "$name"; echo "no host port for the container" >&2; exit 1; }
+base="http://127.0.0.1:$port"
 
 for i in $(seq 1 50); do
   curl -s -o /dev/null -m 2 "$base/robots.txt" && break

@@ -2,6 +2,13 @@
 
 Entries go newest first.
 
+## nginx smoke test cannot bind its host port
+- Signature: `smoke-nginx.sh` stops at `docker run` with `failed to bind host port 127.0.0.1:<port>/tcp: address already in use`.
+- Cause: the script guessed a port and only checked `ss` for listeners; a socket that is bound but not listening, or one opened after the check, still holds the port.
+- Fix: publish with an empty host port (`127.0.0.1::80`) and read the assigned one with `docker port`.
+- Status: fixed
+- Date: 2026-12-22
+
 ## Production backend image build hits `/app/node_modules` EACCES
 - Signature: `npm ci` fails in `backend/Dockerfile` with `EACCES: permission denied, rmdir '/app/node_modules/.bin'` under `node:24-alpine`.
 - Cause: the local `node:24-alpine` tag had been overwritten by an earlier app image: `docker-compose.dev.yml` names the built API image `node:24-alpine`. That effective image defaulted to UID 1000 (`node`), while `/app` and copied dependency files were root-owned during build. The official `node:24-alpine` base itself has no `USER` instruction.
