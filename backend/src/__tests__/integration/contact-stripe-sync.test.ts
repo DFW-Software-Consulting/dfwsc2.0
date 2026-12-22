@@ -1248,3 +1248,53 @@ describe("persistent Stripe auth failures", () => {
     expect(await cycle()).toMatchObject({ status: "ok" });
   });
 });
+
+describe("the onboarding card write path and the running poller", () => {
+  it("gets no contact cycle between the first baseline reset and the end of the card write", async () => {
+    await link(5, "CP-009", "cus_dash");
+    putCard(UID_A, BASE);
+    expect(await cycle()).toMatchObject({ baselined: 1 });
+    vi.spyOn(stripe.customers, "list").mockResolvedValue({ data: [] } as never);
+    fake.addLead(301, "Zephyrine Widgets LLC");
+    fake.questions.push({ ...BILLING_EMAIL_QUESTION });
+    const env = onboardingEnv({ CONTACT_STRIPE_SYNC: "true" });
+    await runClientOnboardingCycle({ logger: logger(), env });
+    fake.addSubmission(9, {
+      company: "Zephyrine Widgets LLC",
+      email: "ap@zephyrine.example",
+      project_name: "Warehouse Portal",
+      summary: "Build it",
+      billing_email: "accounts@zephyrine.example",
+    } as never);
+
+    let writing = false;
+    let writes = 0;
+    let reportsDuringWrite = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (...args: Parameters<typeof fetch>) => {
+        const init = args[1] as RequestInit | undefined;
+        if (writing && init?.method === "REPORT") reportsDuringWrite++;
+        if (init?.method !== "PUT" || !String(args[0]).endsWith(`${UID_A}.vcf`)) {
+          return fake.fetch(...args);
+        }
+        // A slow card write: long enough that a contact cycle started by a baseline reset would run during it.
+        writing = true;
+        writes++;
+        await new Promise((resolve) => setTimeout(resolve, 3000));
+        writing = false;
+        return fake.fetch(...args);
+      })
+    );
+    // The default interval is 2 minutes, so no timer tick falls inside this test.
+    const runner = startContactStripeSync(logger(), env);
+    await vi.waitFor(() => expect(syncReports().length).toBeGreaterThan(1), { timeout: 5000 });
+    try {
+      await runClientOnboardingCycle({ logger: logger(), env });
+    } finally {
+      await runner?.stop();
+    }
+    expect(writes).toBe(1);
+    expect(reportsDuringWrite).toBe(0);
+  }, 20_000);
+});

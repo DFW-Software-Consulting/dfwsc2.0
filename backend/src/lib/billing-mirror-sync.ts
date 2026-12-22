@@ -4,7 +4,9 @@ import { billingCustomers, billingSnapshots, portalMirrorRows } from "../db/sche
 import {
   BILLING_KEY,
   BILLING_TABLE_TITLE,
+  billingCellMatches,
   billingColumns,
+  billingRowHash,
   renderBillingRow,
 } from "./billing-mirror-render";
 import { runBillingRefresh } from "./billing-snapshot";
@@ -17,6 +19,7 @@ import {
   isAuthError,
   isOutage,
   type MirrorLogger,
+  type MirrorMappingRow,
   PortalMirrorConfigError,
   type ProvisionCache,
   parseShareGroups,
@@ -24,12 +27,11 @@ import {
   pushMirrorRow,
   reconcileMirrorRows,
   recordMirrorFailure,
-  staleMirrorRows,
   withMirrorLock,
 } from "./mirror-table";
 import { billingMirrorRequest, getNextcloudConfig, type NextcloudConfig } from "./nextcloud";
 import { PortalMirrorNextcloud } from "./portal-mirror-nextcloud";
-import { contentHash, type RenderedValues } from "./portal-mirror-render";
+import type { RenderedValues } from "./portal-mirror-render";
 
 // Read-only mirror of the billing side of the portal (billing_customers + billing_snapshots, the
 // state of DFWSC's own clients as Stripe Customers on the platform account) into the Nextcloud
@@ -39,8 +41,9 @@ import { contentHash, type RenderedValues } from "./portal-mirror-render";
 // are overwritten.
 //
 // Every cycle re-renders every row (a few dozen at most, one query) and writes only rows whose
-// content hash differs from the stored one, so a new sibling client code on a shared Customer or a
-// renamed company needs no change tracking of its own.
+// hash (billingRowHash) differs from the stored one, so a new sibling client code on a shared
+// Customer or a renamed company needs no change tracking of its own. A cycle with nothing to write
+// ends after that query: no lock and no Nextcloud call.
 //
 // Logs carry ids, counts and error names only.
 
@@ -184,12 +187,36 @@ function logProblemOnce(
 
 // ── Cycle ────────────────────────────────────────────────────────────────────
 
-/** Every row that should exist: one per billing_customers client code, snapshot or not. */
-async function loadExpected(): Promise<Map<string, RenderedValues>> {
-  const rows = await db
-    .select({ customer: billingCustomers, snapshot: billingSnapshots })
+/**
+ * In one query: every row that should exist (one per billing_customers client code, snapshot or
+ * not) and every billing row of portal_mirror_rows, including those whose client code is gone.
+ */
+async function loadState() {
+  const mine = db.select().from(portalMirrorRows).where(eq(portalMirrorRows.kind, KIND)).as("mine");
+  const joined = await db
+    .select({
+      customer: billingCustomers,
+      snapshot: billingSnapshots,
+      mapping: {
+        kind: mine.kind,
+        sourceId: mine.sourceId,
+        ncRowId: mine.ncRowId,
+        contentHash: mine.contentHash,
+        syncedAt: mine.syncedAt,
+        attempts: mine.attempts,
+        nextAttemptAt: mine.nextAttemptAt,
+        lastError: mine.lastError,
+        updatedAt: mine.updatedAt,
+      },
+    })
     .from(billingCustomers)
-    .leftJoin(billingSnapshots, eq(billingSnapshots.clientCode, billingCustomers.clientCode));
+    .leftJoin(billingSnapshots, eq(billingSnapshots.clientCode, billingCustomers.clientCode))
+    .fullJoin(mine, eq(mine.sourceId, billingCustomers.clientCode));
+  const mappings = new Map<string, MirrorMappingRow>();
+  const rows = joined.flatMap(({ customer, snapshot, mapping }) => {
+    if (mapping) mappings.set(mapping.sourceId, mapping as MirrorMappingRow);
+    return customer ? [{ customer, snapshot }] : [];
+  });
   const codesByCustomer = new Map<string, string[]>();
   for (const { customer } of rows) {
     codesByCustomer.set(customer.stripeCustomerId, [
@@ -197,7 +224,7 @@ async function loadExpected(): Promise<Map<string, RenderedValues>> {
       customer.clientCode,
     ]);
   }
-  return new Map(
+  const expected = new Map<string, RenderedValues>(
     rows.map(({ customer, snapshot }) => [
       customer.clientCode,
       renderBillingRow({
@@ -214,6 +241,32 @@ async function loadExpected(): Promise<Map<string, RenderedValues>> {
       }),
     ])
   );
+  return { expected, mappings };
+}
+
+/** True while a failed row waits for its next attempt. */
+const isWaiting = (mapping: MirrorMappingRow | undefined) =>
+  !!mapping?.nextAttemptAt && mapping.nextAttemptAt.getTime() > Date.now();
+
+/** True when Nextcloud already holds this row. */
+const isCurrent = (mapping: MirrorMappingRow | undefined, values: RenderedValues) =>
+  mapping?.ncRowId != null && mapping.contentHash === billingRowHash(values);
+
+/** The result of a cycle with nothing to write or delete, or null when there is work. */
+async function idleResult(): Promise<BillingMirrorResult | null> {
+  if (Date.now() - lastReconcileAt >= RECONCILE_EVERY_MS) return null;
+  const { expected, mappings } = await loadState();
+  let unchanged = 0;
+  for (const [sourceId, values] of expected) {
+    const mapping = mappings.get(sourceId);
+    if (isWaiting(mapping)) continue;
+    if (!isCurrent(mapping, values)) return null;
+    unchanged += 1;
+  }
+  for (const [sourceId, mapping] of mappings) {
+    if (!expected.has(sourceId) && !isWaiting(mapping)) return null;
+  }
+  return result("ok", { unchanged });
 }
 
 async function syncOnce(
@@ -239,31 +292,44 @@ async function syncOnce(
   );
   if (changed) lastReconcileAt = 0; // rows or cells may be missing: reconcile this cycle
 
-  const expected = await loadExpected();
+  let { expected, mappings } = await loadState();
   if (Date.now() - lastReconcileAt >= RECONCILE_EVERY_MS) {
-    await reconcileMirrorRows(nc, prov, KIND, BILLING_KEY, expected, cycleStart);
+    await reconcileMirrorRows(
+      nc,
+      prov,
+      KIND,
+      BILLING_KEY,
+      expected,
+      cycleStart,
+      billingRowHash,
+      billingCellMatches
+    );
     lastReconcileAt = Date.now();
     out.reconciled = true;
+    ({ expected, mappings } = await loadState()); // the reconcile rewrote mappings
   }
 
-  const mappings = new Map(
-    (await db.select().from(portalMirrorRows).where(eq(portalMirrorRows.kind, KIND))).map((r) => [
-      r.sourceId,
-      r,
-    ])
-  );
   let writes = 0;
   for (const [sourceId, values] of expected) {
-    const mapping = mappings.get(sourceId) ?? null;
-    if (mapping?.nextAttemptAt && mapping.nextAttemptAt.getTime() > Date.now()) continue;
-    if (mapping?.ncRowId != null && mapping.contentHash === contentHash(values)) {
+    const mapping = mappings.get(sourceId);
+    if (isWaiting(mapping)) continue;
+    if (isCurrent(mapping, values)) {
       out.unchanged += 1;
       continue;
     }
     if (writes >= settings.batch) break;
     writes += 1;
     try {
-      const outcome = await pushMirrorRow(nc, prov, KIND, sourceId, values, mapping, cycleStart);
+      const outcome = await pushMirrorRow(
+        nc,
+        prov,
+        KIND,
+        sourceId,
+        values,
+        mapping ?? null,
+        cycleStart,
+        billingRowHash
+      );
       out[outcome] += 1;
     } catch (error) {
       if (isOutage(error)) throw error;
@@ -277,8 +343,8 @@ async function syncOnce(
   }
 
   // Rows whose client code is gone: remove from Nextcloud, then forget.
-  for (const row of await staleMirrorRows(KIND, expected)) {
-    if (row.nextAttemptAt && row.nextAttemptAt.getTime() > Date.now()) continue;
+  for (const row of mappings.values()) {
+    if (expected.has(row.sourceId) || isWaiting(row)) continue;
     try {
       if (row.ncRowId !== null) await nc.deleteRow(row.ncRowId);
       await db
@@ -329,6 +395,10 @@ export async function runBillingMirrorCycle(options: {
   if (options.minGapMs !== undefined) config.settings.minGapMs = options.minGapMs;
   if (Date.now() < authBackoff.until) return result("backoff");
   try {
+    // An idle return proves nothing about Nextcloud: the auth backoff and the last logged problem
+    // stay as they are. The probe only reads; every write is made under the lock after a re-read.
+    const idle = await idleResult();
+    if (idle) return idle;
     const outcome = await withMirrorLock(CYCLE_LOCK_NAME, logger, result("busy"), (started) =>
       syncOnce(config.settings, logger, started)
     );

@@ -10,6 +10,7 @@ import {
   contactStripeSyncCards,
 } from "../db/schema";
 import {
+  CONTACT_BOOK_CACHE_MS,
   CONTACT_STRIPE_SYNC_DEFAULT_INTERVAL_MS,
   CONTACT_STRIPE_SYNC_MIN_INTERVAL_MS,
 } from "./constants";
@@ -215,6 +216,9 @@ const result = (
 });
 
 let lastLoggedProblem: string | null = null;
+// The address book last listed as present and writable. A read-only result is never kept, and a
+// cycle with anything to sync lists the book again before it writes anything.
+let writableBook: { key: string; until: number } | null = null;
 
 // A persistent 401/403 (rotated or restricted key) backs the whole sync off exponentially, from
 // one interval up to 30 minutes, until a push succeeds. In memory: a restart starts over.
@@ -233,6 +237,7 @@ function logProblemOnce(logger: Logger, key: string, fields: Record<string, unkn
 }
 
 export function resetContactStripeSyncStateForTests() {
+  writableBook = null;
   lastLoggedProblem = null;
   authBackoff.failures = 0;
   authBackoff.until = 0;
@@ -332,6 +337,7 @@ export async function runContactStripeSyncCycle(options: {
     if (outcome.status === "ok") lastLoggedProblem = null;
     return outcome;
   } catch (error) {
+    writableBook = null;
     if (
       error instanceof NextcloudCircuitOpenError ||
       error instanceof NextcloudRequestError ||
@@ -363,16 +369,25 @@ async function syncOnce(
   const links = await loadLinks();
   if (!links.size) return result("ok");
 
-  const book = (await listAddressbooks(nc, addressbook)).find((b) => b.name === addressbook);
-  if (book?.readOnly) {
+  const bookKey = JSON.stringify([nc.baseUrl, nc.username, addressbook]);
+  let listed = false;
+  /** Lists the address books; false when this one is read-only for the service account. */
+  const listBook = async () => {
+    const book = (await listAddressbooks(nc, addressbook)).find((b) => b.name === addressbook);
+    listed = true;
+    writableBook =
+      book && !book.readOnly ? { key: bookKey, until: Date.now() + CONTACT_BOOK_CACHE_MS } : null;
+    if (!book?.readOnly) return true;
     logProblemOnce(
       logger,
       "read_only",
       { addressbook },
       "The onboarding address book is read-only for the service account; contact sync skipped."
     );
-    return result("read_only");
-  }
+    return false;
+  };
+  const cached = writableBook?.key === bookKey && Date.now() < writableBook.until;
+  if (!cached && !(await listBook())) return result("read_only");
 
   const stateRows = await db
     .select()
@@ -407,6 +422,14 @@ async function syncOnce(
       fullScan = true;
     }
   }
+  // The cached answer is enough only when nothing will be written: no full scan, no card and the
+  // same token.
+  const changed =
+    !delta ||
+    delta.cards.length > 0 ||
+    delta.removed.length > 0 ||
+    delta.token !== bookRow.syncToken;
+  if (changed && !listed && !(await listBook())) return result("read_only");
   if (!delta) delta = await syncAddressbook(nc, addressbook, null, false);
 
   const outcome = result("ok", { fullScan });
@@ -527,7 +550,7 @@ async function syncOnce(
 
   // A retryable failure keeps the old token, so the same delta comes back next cycle; the
   // cards that were handled are skipped by their recorded ETag.
-  if (!retryNeeded) {
+  if (!retryNeeded && (!bookRow || bookRow.syncToken !== delta.token)) {
     await db
       .insert(contactStripeSyncBooks)
       .values({ addressbook, syncToken: delta.token, syncedAt: new Date() })
