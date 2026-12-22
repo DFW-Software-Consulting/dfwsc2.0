@@ -3,9 +3,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const server = vi.hoisted(() => ({
   databases: new Map<string, string | null>(),
   statements: [] as string[],
+  // The id of the client that issued each entry of `statements`.
+  issuers: [] as number[],
   clients: 0,
   dropError: undefined as Error | undefined,
   createError: undefined as { name: string; error: Error } | undefined,
+  commentError: undefined as { name: string; error: Error } | undefined,
   connectError: undefined as Error | undefined,
   roleCanCreate: true,
   lockFree: true,
@@ -15,8 +18,9 @@ vi.mock("pg", () => ({
   escapeIdentifier: (value: string) => `"${value}"`,
   escapeLiteral: (value: string) => `'${value}'`,
   Client: class {
+    readonly id: number;
     constructor() {
-      server.clients++;
+      this.id = ++server.clients;
     }
     on() {}
     async connect() {
@@ -25,6 +29,7 @@ vi.mock("pg", () => ({
     async end() {}
     async query(text: string) {
       server.statements.push(text);
+      server.issuers.push(this.id);
       if (text.includes("pg_roles")) return { rows: [{ ok: server.roleCanCreate }] };
       if (text.includes("pg_try_advisory_lock")) return { rows: [{ ok: server.lockFree }] };
       if (text.includes("FROM pg_database")) {
@@ -36,7 +41,10 @@ vi.mock("pg", () => ({
         if (server.createError?.name === name) throw server.createError.error;
         server.databases.set(name, null);
       }
-      if (verb === "COMMENT ON") server.databases.set(name, /IS '(.*)'$/.exec(text)?.[1] ?? null);
+      if (verb === "COMMENT ON") {
+        if (server.commentError?.name === name) throw server.commentError.error;
+        server.databases.set(name, /IS '(.*)'$/.exec(text)?.[1] ?? null);
+      }
       if (verb === "DROP") {
         if (server.dropError) throw server.dropError;
         server.databases.delete(name);
@@ -72,6 +80,11 @@ function drops() {
   return server.statements.filter((text) => text.startsWith("DROP DATABASE"));
 }
 
+/** The id of the client that issued the first statement containing `fragment`. */
+function issuerOf(fragment: string) {
+  return server.issuers[server.statements.findIndex((text) => text.includes(fragment))];
+}
+
 function dropOf(name: string) {
   return `DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`;
 }
@@ -90,9 +103,11 @@ describe("parallel global setup", () => {
   beforeEach(() => {
     server.databases.clear();
     server.statements.length = 0;
+    server.issuers.length = 0;
     server.clients = 0;
     server.dropError = undefined;
     server.createError = undefined;
+    server.commentError = undefined;
     server.connectError = undefined;
     server.roleCanCreate = true;
     server.lockFree = true;
@@ -212,6 +227,7 @@ describe("parallel global setup", () => {
     server.databases.set("portal_vitest_w8", THEIRS);
     server.databases.set("portal_vitest_w9", null);
     server.statements.length = 0;
+    server.issuers.length = 0;
     await teardown?.();
     expect(drops()).toEqual([dropOf("portal_vitest_w1"), dropOf("portal_vitest_w2")]);
     expect([...server.databases.keys()]).toEqual([
@@ -230,6 +246,20 @@ describe("parallel global setup", () => {
     const target = project(2);
     await expect(run(target)).rejects.toBe(server.createError.error);
     expect(drops()).toEqual([dropOf("portal_vitest_w1")]);
+    expect([...server.databases.keys()]).toEqual(["portal"]);
+    expect(target.provide).not.toHaveBeenCalled();
+  });
+
+  it("removes a database it could not mark, along with the marked ones", async () => {
+    server.databases.set("portal", null);
+    server.commentError = { name: "portal_vitest_w2", error: new Error("comment failed") };
+    const target = project(2);
+    await expect(run(target)).rejects.toBe(server.commentError.error);
+    expect(drops()).toEqual([dropOf("portal_vitest_w2"), dropOf("portal_vitest_w1")]);
+    // Through the connection that holds the lock, the one that created it.
+    const lockHolder = issuerOf("pg_try_advisory_lock");
+    expect(issuerOf('CREATE DATABASE "portal_vitest_w2"')).toBe(lockHolder);
+    expect(issuerOf(dropOf("portal_vitest_w2"))).toBe(lockHolder);
     expect([...server.databases.keys()]).toEqual(["portal"]);
     expect(target.provide).not.toHaveBeenCalled();
   });

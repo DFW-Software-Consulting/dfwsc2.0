@@ -6,8 +6,9 @@
 import path from "node:path";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
-import { Client, escapeIdentifier, escapeLiteral } from "pg";
+import { Client, escapeIdentifier } from "pg";
 import type { TestProject } from "vitest/node";
+import { createMarkedDatabase } from "./create-database";
 import {
   databaseDisposition,
   decideFallback,
@@ -163,16 +164,13 @@ export default async function setup(project: TestProject) {
       await admin.end();
     }
   };
-  const create = async (id: number, template?: string) => {
-    const name = escapeIdentifier(workerDatabaseName(baseName, id));
-    await admin.query(
-      `CREATE DATABASE ${name}${template ? ` TEMPLATE ${escapeIdentifier(template)}` : ""}`
-    );
-    // The mark is what allows cleanup to drop it; a clone does not inherit it.
-    await admin.query(
-      `COMMENT ON DATABASE ${name} IS ${escapeLiteral(workerDatabaseMarker(baseName))}`
-    );
-  };
+  // The mark is what allows cleanup to drop it; a clone does not inherit it.
+  const create = (id: number, template?: string) =>
+    createMarkedDatabase((sql) => admin.query(sql), {
+      name: workerDatabaseName(baseName, id),
+      marker: workerDatabaseMarker(baseName),
+      template,
+    });
 
   try {
     // Leftovers of a run that was killed before its teardown.

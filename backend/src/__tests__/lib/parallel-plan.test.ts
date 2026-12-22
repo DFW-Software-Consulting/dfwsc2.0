@@ -28,8 +28,14 @@ describe("decideWorkerCount", () => {
     expect(decideWorkerCount({ cpus: 64, memoryBytes: 256 * GB })).toBe(MAX_TEST_WORKERS);
   });
 
-  it("is limited by memory, keeping room for the main process", () => {
-    expect(decideWorkerCount({ cpus: 16, memoryBytes: 4 * WORKER_MEMORY_BYTES })).toBe(3);
+  it("is limited by memory, keeping a share each for the main process and its neighbours", () => {
+    expect(decideWorkerCount({ cpus: 16, memoryBytes: 4 * WORKER_MEMORY_BYTES })).toBe(2);
+  });
+
+  it("allows at most 4 workers on 2 GB", () => {
+    expect(decideWorkerCount({ cpus: 2, memoryBytes: 2 * GB })).toBe(2);
+    expect(decideWorkerCount({ cpus: 4, memoryBytes: 2 * GB })).toBe(4);
+    expect(decideWorkerCount({ cpus: 8, memoryBytes: 2 * GB })).toBe(4);
   });
 
   it("never goes below one worker", () => {

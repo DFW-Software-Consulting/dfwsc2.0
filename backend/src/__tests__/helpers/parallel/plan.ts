@@ -11,6 +11,13 @@ export const MAX_REQUESTED_WORKERS = 16;
 /** Memory budget per worker process, with headroom over the measured peak. */
 export const WORKER_MEMORY_BYTES = 320 * 1024 ** 2;
 
+/**
+ * Worker-sized shares of memory kept free: one for the main Vitest process and
+ * one for whatever else runs under the same limit (the dev server, in the dev
+ * container).
+ */
+const RESERVED_MEMORY_SHARES = 2;
+
 export type UrlProblem =
   | "unsupported-database-url"
   | "unsupported-database-name"
@@ -37,8 +44,7 @@ export function decideWorkerCount(input: {
     }
     return Number(requested);
   }
-  // One share of memory is left for the main Vitest process.
-  const byMemory = Math.floor(input.memoryBytes / WORKER_MEMORY_BYTES) - 1;
+  const byMemory = Math.floor(input.memoryBytes / WORKER_MEMORY_BYTES) - RESERVED_MEMORY_SHARES;
   return Math.max(1, Math.min(input.cpus, byMemory, MAX_TEST_WORKERS));
 }
 
