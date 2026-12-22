@@ -54,6 +54,9 @@ describe("migration 0025 upgrade path on a populated 0024 database", () => {
   });
 
   afterAll(async () => {
+    // end() resolves before the server has closed the sessions, so the forced drop below may
+    // terminate one. pg reports that on the pool, where an unheard "error" fails the whole run.
+    pool?.on("error", () => {});
     await pool?.end();
     if (adminPool) {
       await adminPool.query(`DROP DATABASE IF EXISTS "${scratchDb}" WITH (FORCE)`);
