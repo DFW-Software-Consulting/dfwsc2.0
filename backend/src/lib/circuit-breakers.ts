@@ -1,4 +1,5 @@
 import CircuitBreaker from "opossum";
+import { sharedBreakerOptions } from "./breaker-options";
 import { ConcurrencyLimitError, ConcurrencyLimiter } from "./concurrency-limiter";
 import {
   STRIPE_MAX_CONCURRENT_CALLS,
@@ -16,6 +17,7 @@ class CircuitOpenError extends Error {
 }
 
 const breakerOptions = {
+  ...sharedBreakerOptions,
   // Disable opossum's percentage trip path; the consecutive-failure policy below is authoritative.
   errorThresholdPercentage: 101,
   resetTimeout: 30_000,
@@ -152,15 +154,17 @@ export async function withSmtpCircuit<T>(action: AsyncAction<T>): Promise<T> {
 }
 
 function circuitState(breaker: CircuitBreaker<[AsyncAction<unknown>], unknown>) {
+  // Each read of `stats` sums the whole rolling window, so read it once.
+  const { stats } = breaker;
   return {
     open: breaker.opened,
     halfOpen: breaker.halfOpen,
     closed: breaker.closed,
-    fires: breaker.stats.fires,
-    failures: breaker.stats.failures,
-    rejects: breaker.stats.rejects,
-    successes: breaker.stats.successes,
-    timeouts: breaker.stats.timeouts,
+    fires: stats.fires,
+    failures: stats.failures,
+    rejects: stats.rejects,
+    successes: stats.successes,
+    timeouts: stats.timeouts,
   };
 }
 

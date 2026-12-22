@@ -14,8 +14,9 @@ Release and compose shape: [deploy-release.md](deploy-release.md). Backup guide 
 - `observability/config.alloy` discovers Docker containers through the Docker socket and pushes to Loki with labels `container`, `stream` and `service` (the compose service name). Query by those labels.
 
 ## Health and metrics (`backend/src/routes/`)
-- `health.ts`: `GET /api/v1/health` runs `SELECT 1`; 200 `{status:"ok"}` or 503 on database failure. The prod `api` healthcheck in `docker-compose.prod.yml` uses it; nginx only proxies `/api/` and does not call it.
+- `health.ts`: `GET /api/v1/health` runs `SELECT 1`; 200 `{status:"ok"}` or 503 on database failure. The route has `logLevel: "warn"`: no request lines for a probe, the 503 path still logs its error. A probe unanswered after `HEALTH_SLOW_PROBE_MS` (4 s, below the healthcheck timeout) writes one `warn` line. The prod `api` healthcheck in `docker-compose.prod.yml` uses it; nginx only proxies `/api/` and does not call it.
 - `metrics.ts`: `GET /api/v1/metrics`, Prometheus text. Fail closed: no `METRICS_TOKEN` gives 404; wrong or missing `Authorization: Bearer` gives 401 (constant-time compare). It reports counts (clients, webhooks, unprocessed webhooks), circuit-breaker state for Stripe, SMTP and Nextcloud, and last-cycle status for the sales-lead, onboarding and write-back workers. A new worker should add its gauges here.
+- Circuit breakers share `lib/breaker-options.ts` (one 1 s bucket-rotation interval, no snapshots or percentiles); a new breaker must spread `sharedBreakerOptions`.
 
 ## Retention and logging
 - `lib/webhook-retention.ts`: `pruneProcessedWebhookEvents` deletes only rows with a non-null `processedAt` older than `WEBHOOK_EVENT_RETENTION_MS` (30 days, `lib/constants.ts`). Unprocessed rows are never pruned. `index.ts` runs it at startup and every `WEBHOOK_PRUNE_INTERVAL_MS` (24 h); a failure is logged and does not stop the server.

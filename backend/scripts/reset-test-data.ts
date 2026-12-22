@@ -1,6 +1,6 @@
 import "dotenv/config";
 import type Stripe from "stripe";
-import { db } from "../src/db/client";
+import { db, pool } from "../src/db/client";
 import { clientGroups, clients, onboardingTokens, webhookEvents } from "../src/db/schema";
 import { stripe } from "../src/lib/stripe";
 
@@ -153,6 +153,8 @@ async function main(): Promise<void> {
 
   console.log("\nReset complete.");
   console.log(JSON.stringify(summary, null, 2));
+  // The pool keeps idle connections open for minutes, which would delay the exit.
+  await pool.end();
 }
 
 main().catch((error) => {

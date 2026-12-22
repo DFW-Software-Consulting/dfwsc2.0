@@ -29,7 +29,7 @@ Validated at boot by `validateEnv()` (called from `buildServer()` in `backend/sr
 | `PORT` | No | `4242` | API listen port (`backend/src/index.ts:58`). | Yes, default `4242` |
 | `HOST` | No | `0.0.0.0` | API listen address (`backend/src/index.ts:59`). | **No** |
 | `DATABASE_URL` | **Yes** | - | PostgreSQL connection string. Also used by `drizzle-kit` and the migrator. A password containing `/`, `@` or `:` must be percent-encoded. | Yes (api, migrator, backup) |
-| `DB_POOL_MAX` | No | `10` | `pg` pool size (`backend/src/db/client.ts:7`, `DEFAULT_DB_POOL_MAX` in `constants.ts`). The code uses `??`, so an empty string would give `NaN`; the compose fallback therefore is the default. | Yes, default 10 |
+| `DB_POOL_MAX` | No | `10` | `pg` pool size (the `max` option in `backend/src/db/client.ts`, `DEFAULT_DB_POOL_MAX` in `constants.ts`). The code uses `??`, so an empty string would give `NaN`; the compose fallback therefore is the default. | Yes, default 10 |
 | `STRIPE_SECRET_KEY` | **Yes** | - | Platform Stripe secret key. `backend/src/lib/stripe.ts:3` also throws at import time if it is missing. | Yes |
 | `STRIPE_WEBHOOK_SECRET` | **Yes** | - | Signing secret for `POST /api/v1/webhooks/stripe` (`backend/src/routes/webhooks.ts:473`). | Yes |
 | `FRONTEND_ORIGIN` | **Yes** | - | Comma-separated CORS allow-list. The first entry (trailing slash removed) is also the base for Checkout and onboarding redirects (`resolveFrontendOrigin` in `config.ts`). | Yes |

@@ -34,6 +34,23 @@ describe("Security Headers Integration", () => {
     });
   });
 
+  describe("CORS preflight", () => {
+    it("lets the browser cache it for two hours", async () => {
+      const response = await app.inject({
+        method: "OPTIONS",
+        url: "/api/v1/health",
+        headers: {
+          origin: "http://localhost:5173",
+          "access-control-request-method": "GET",
+        },
+      });
+
+      expect(response.statusCode).toBe(204);
+      expect(response.headers["access-control-allow-origin"]).toBe("http://localhost:5173");
+      expect(response.headers["access-control-max-age"]).toBe("7200");
+    });
+  });
+
   describe("Swagger UI (/docs)", () => {
     it("stays reachable with helmet enabled", async () => {
       const originalEnableSwagger = process.env.ENABLE_SWAGGER;
