@@ -34,6 +34,10 @@ updates:
     schedule:
       interval: "monthly"
     open-pull-requests-limit: 5
+    ignore:
+      - dependency-name: "postgres"
+        update-types:
+          - "version-update:semver-major"
     groups:
       minor-and-patch:
         update-types:
