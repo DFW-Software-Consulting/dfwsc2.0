@@ -1,4 +1,4 @@
-import he from "he";
+import * as he from "he";
 import nodemailer, { type Transporter } from "nodemailer";
 import { isCircuitOpenError, withSmtpCircuit } from "./circuit-breakers";
 import {

@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import { and, eq, inArray } from "drizzle-orm";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
-import he from "he";
+import * as he from "he";
 import type Stripe from "stripe";
 import { v4 as uuidv4 } from "uuid";
 import { z } from "zod";
