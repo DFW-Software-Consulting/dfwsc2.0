@@ -245,12 +245,7 @@ function loadClientOnboardingConfig(
 // ── Cycle state for metrics ──────────────────────────────────────────────────
 
 type CycleStatus =
-  | "disabled"
-  | "invalid_config"
-  | "config_error"
-  | "nextcloud_unavailable"
-  | "error"
-  | "ok";
+  "disabled" | "invalid_config" | "config_error" | "nextcloud_unavailable" | "error" | "ok";
 
 const stats: { lastCycleAt: Date | null; lastCycleStatus: CycleStatus | null } = {
   lastCycleAt: null,

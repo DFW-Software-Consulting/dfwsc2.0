@@ -271,8 +271,7 @@ export function buildProjectRowData(
 // ── Lead link ────────────────────────────────────────────────────────────────
 
 export type LeadReference =
-  | { kind: "row"; tableId: number | null; rowId: number }
-  | { kind: "name"; name: string };
+  { kind: "row"; tableId: number | null; rowId: number } | { kind: "name"; name: string };
 
 /**
  * A Tables row link (".../apps/tables/#/table/8/row/12" or ".../#/view/3/row/12")

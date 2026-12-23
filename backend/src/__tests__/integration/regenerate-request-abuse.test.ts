@@ -88,6 +88,8 @@ describe("POST /api-key/regenerate-request abuse resistance", () => {
   });
 
   beforeEach(async () => {
+    // Finish detached request work before clearing rows used by the next test.
+    await settle();
     await clearTokens();
     vi.clearAllMocks();
   });
