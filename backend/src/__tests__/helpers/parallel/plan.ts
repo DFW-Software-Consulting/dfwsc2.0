@@ -19,9 +19,7 @@ export const WORKER_MEMORY_BYTES = 320 * 1024 ** 2;
 const RESERVED_MEMORY_SHARES = 2;
 
 export type UrlProblem =
-  | "unsupported-database-url"
-  | "unsupported-database-name"
-  | "worker-like-database-name";
+  "unsupported-database-url" | "unsupported-database-name" | "worker-like-database-name";
 
 export type SerialReason =
   | UrlProblem

@@ -29,13 +29,7 @@ const CIRCUIT_OPEN_ERROR = { error: "Stripe service temporarily unavailable" };
 // ── Ledger update helpers ──────────────────────────────────────────────────────
 
 type LedgerStatus =
-  | "created"
-  | "paid"
-  | "expired"
-  | "failed"
-  | "refunded"
-  | "disputed"
-  | "canceled";
+  "created" | "paid" | "expired" | "failed" | "refunded" | "disputed" | "canceled";
 
 // Status precedence (higher index = higher precedence, cannot be downgraded):
 // created < expired/failed/canceled < paid < refunded < disputed
