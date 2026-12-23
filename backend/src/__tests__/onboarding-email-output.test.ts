@@ -1,4 +1,4 @@
-import he from "he";
+import * as he from "he";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeAdminToken } from "./helpers/auth";
 import { setTestEnv } from "./helpers/env";
