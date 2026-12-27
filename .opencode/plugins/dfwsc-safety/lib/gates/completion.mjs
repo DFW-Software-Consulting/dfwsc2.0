@@ -1,5 +1,6 @@
 import { readSnapshot, treeSnapshot, writeSnapshot } from '../git-state.mjs'
 import { verificationStatus } from '../git.mjs'
+import { receiptStatus } from '../evidence.mjs'
 
 // Opt-in: the core only calls this gate when config.safety.completion.enabled === true.
 // Fires on phase 'stop' only. SessionStart records the baseline (snapshotCompletion);
@@ -40,9 +41,9 @@ export function inspectCompletion(event, config, git) {
   }
   if (previous === current) return null
   const status = (git?.verificationStatus ?? verificationStatus)(cwd, config?.content)
-  if (status.ok) {
+  if (status.ok || receiptStatus(cwd, config?.content).ok) {
     writeSnapshot(cwd, session, current)
     return null
   }
-  return `This session changed the working tree or commits and they are not verified (${status.reason}) Run the project checks with "dfwsc-stack verify", or tell the user why you are not running them.`
+  return `This session changed the working tree or commits and they are not verified (${status.reason}) Run "dfwsc-stack verify-worktree" for dirty implementation work, or tell the user why checks are blocked/unverified. No commit is required. Publication still requires clean-HEAD "dfwsc-stack verify".`
 }
