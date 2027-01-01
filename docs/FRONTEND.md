@@ -30,7 +30,7 @@ This document details the frontend implementation, state management, and UI patt
 - **`styles/`**: `studio.css`, shared primitives for the marketing pages (see [STYLES.md](./STYLES.md)).
 - **`utils/`**: `scrollToSection`, `smoothScroll`, `validation`, `logger`, `lazyPage`, `preloadRecovery`, `useIsClient`, `viewTransition`, `useTransitionedLocation`, `visitContext`.
 - **`test/`**: Test setup (`setup.js`) and `renderWithProviders.jsx`. Tests live in `__tests__/` (and `__tests__/api/`).
-- **`front/public/`**: Static files served as-is: `theme-init.js`, `robots.txt`, `llms.txt`, icons and logo images.
+- **`front/public/`**: Static files served as-is (the build also minifies `theme-init.js`): `theme-init.js`, `robots.txt`, `llms.txt`, icons and logo images.
 - **`front/scripts/`**: Build-time scripts: `prerender.mjs`, `page-assets.mjs`, `verify-build.mjs` (section 7).
 
 ## 3. Routes (`routes.js`, rendered by `App.jsx`)

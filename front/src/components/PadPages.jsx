@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { castFrames, STAGGER_MS, STRIPS, stripFrames, TURN_MS } from "./padTurn.js";
+import "./PadPages.css";
 
 // The turning pages of WorkspacePad.jsx: pictures of pages, never the real one, so the whole
 // layer is inert and hidden from assistive tech. Motion: padTurn.js.

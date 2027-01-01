@@ -119,9 +119,9 @@
    punched holes; the wire straddles the top edge and the next sheets show at the bottom.
    Same opposite-of-the-page rule as the card: silver coils and dark sheets on the light page,
    navy steel coils and cream sheets on the dark page. The turning pages read the same
-   variables, and --shade/--cast-* set the shading strength for each palette. */
-.studio-pad { --hinge: 11px; --wire-hi: #f4f6f9; --wire-mid: #9aa6b5; --wire-lo: #566272; --hole: #070c16; --sheet: #121d31; --back: #22324f; --shade: #050a14; --cast-a: rgb(5 10 20 / .5); --cast-b: rgb(5 10 20 / .28); position: relative; margin-top: 18px; transform: rotate(-1.5deg); }
-.dark .studio-pad { --wire-hi: #9db0c9; --wire-mid: #3d5573; --wire-lo: #172842; --hole: #b3a77f; --sheet: #e8dec5; --back: #efe6cc; --shade: #5a4818; --cast-a: rgb(90 72 24 / .32); --cast-b: rgb(90 72 24 / .16); }
+   variables; the ones only a turning page needs are in components/PadPages.css. */
+.studio-pad { --hinge: 11px; --wire-hi: #f4f6f9; --wire-mid: #9aa6b5; --wire-lo: #566272; --hole: #070c16; --sheet: #121d31; position: relative; margin-top: 18px; transform: rotate(-1.5deg); }
+.dark .studio-pad { --wire-hi: #9db0c9; --wire-mid: #3d5573; --wire-lo: #172842; --hole: #b3a77f; --sheet: #e8dec5; }
 .studio-pad::before, .studio-pad::after { content: ""; position: absolute; z-index: -1; inset: 50% 4px -4px; border: 1px solid var(--win-edge); border-radius: 14px; background: var(--sheet); }
 .studio-pad::before { z-index: -2; inset: 50% 9px -8px; }
 .studio-pad .studio-window-bar { padding-top: 24px; background: radial-gradient(circle at 50% var(--hinge), var(--hole) 3.6px, transparent 4.2px) 0 0 / calc(100% / 15) 100%, var(--win-bar); }
@@ -130,27 +130,9 @@
 .pad-coils span::before, .pad-coils span::after { content: ""; position: absolute; top: 0; left: calc(50% - 4px); width: 3px; height: 100%; border-radius: 3px; background: linear-gradient(var(--wire-lo), var(--wire-hi) 28%, var(--wire-mid) 62%, var(--wire-lo)); box-shadow: 1px 1px 2px rgb(0 0 0 / .35); }
 .pad-coils span::after { left: calc(50% + 1px); }
 
-/* A page turning: nested strips in one 3D space with the real page. */
+/* A page turning: nested strips in one 3D space with the real page. The turning rules load
+   with the pages themselves (components/PadPages.css). */
 .pad-scene { position: relative; }
-.pad-scene.is-turning { perspective: 2600px; perspective-origin: 50% 45%; transform-style: preserve-3d; }
-.pad-turn, .pad-leaf, .pad-strip { transform-style: preserve-3d; }
-.pad-turn { position: absolute; inset: 0; z-index: 1; pointer-events: none; user-select: none; }
-.pad-turn .studio-window { height: 100%; box-shadow: none; }
-.pad-turn > .studio-window { position: absolute; inset: 0; transform: translateZ(.5px); }
-.pad-leaf { position: absolute; inset: 0; transform: translateZ(calc(var(--lift) * 1.5px)); }
-.pad-strip { position: absolute; inset: 100% 0 auto; height: 100%; transform-origin: 50% 0; will-change: transform; }
-.pad-leaf > .pad-strip { top: 0; height: calc(100% / var(--strips)); transform-origin: 50% var(--hinge); }
-.pad-face { position: absolute; inset: 0; clip-path: inset(0 0 -1px); }
-.pad-front { backface-visibility: hidden; }
-.pad-back { transform: translateZ(-.6px); }
-.pad-slice, .pad-shade { position: absolute; inset: 0; }
-.pad-slice, .pad-slice.studio-window { height: calc(var(--strips) * 100%); top: calc(var(--strip) * -100%); }
-.pad-back .pad-slice { background: radial-gradient(circle at 50% var(--hinge), var(--hole) 3.6px, transparent 4.2px) 0 0 / calc(100% / 15) 60px repeat-x, var(--back); }
-.pad-shade { bottom: -1px; background: linear-gradient(var(--shade), transparent); opacity: 0; }
-.pad-shade-low { background: linear-gradient(transparent, var(--shade)); }
-.pad-leaf > .pad-strip > .pad-face > .pad-shade { border-radius: 14px 14px 0 0; }
-.pad-strip:not(:has(> .pad-strip)) .pad-shade { bottom: 0; border-radius: 0 0 14px 14px; }
-.pad-cast { position: absolute; inset: 0; border-radius: 14px; transform-origin: 50% 0; opacity: 0; background: linear-gradient(var(--cast-a), var(--cast-b) 70%, transparent); }
 .studio-window-bar { display: flex; justify-content: space-between; align-items: center; padding: 12px 17px; border-bottom: 1px solid var(--win-line); color: var(--win-muted); background: var(--win-bar); font-size: 12px; }
 .studio-dots { letter-spacing: 3px; font-size: 9px; color: var(--win-faint); }
 .studio-workspace { padding: 24px; container-type: inline-size; }

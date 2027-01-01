@@ -74,12 +74,21 @@ function silhouette(accept) {
       from = x;
     }
   }
-  return `${path}H${W}V${H}Z`;
+  // A flat run needs only its far end.
+  return `${path}H${W}V${H}Z`.replace(/H\d+(?=H)/g, "");
 }
 
-// Outlines with hidden parts removed, as merged straight runs.
+// Two numbers of path data: a minus sign is its own separator.
+const pair = (a, b) => `${a}${b < 0 ? "" : " "}${b}`;
+
+// Outlines with hidden parts removed, as merged straight runs. The Home page carries these
+// twice (HTML and script) against a size budget, so they are written short: each run starts
+// from its end nearer the pen, every step is relative, and a slanted run leaves out its "l"
+// (pairs after "m" are lines already). The drawing is the same.
 function outlines(edges) {
   let path = "";
+  let penX = 0;
+  let penY = 0;
   for (const [a, b] of edges) {
     const p = project(a);
     const q = project(b);
@@ -87,11 +96,17 @@ function outlines(edges) {
     let start = null;
     const at = (t) => [0, 1, 2].map((i) => p[i] + (q[i] - p[i]) * t);
     const put = (t0, t1) => {
-      const [x0, y0] = at(t0).map(Math.round);
-      const [x1, y1] = at(t1).map(Math.round);
+      let [x0, y0] = at(t0).map(Math.round);
+      let [x1, y1] = at(t1).map(Math.round);
       if (Math.hypot(x1 - x0, y1 - y0) < 5) return;
-      path += `M${x0} ${y0}`;
-      path += x0 === x1 ? `V${y1}` : y0 === y1 ? `H${x1}` : `L${x1} ${y1}`;
+      if (Math.abs(x1 - penX) + Math.abs(y1 - penY) < Math.abs(x0 - penX) + Math.abs(y0 - penY)) {
+        [x0, y0, x1, y1] = [x1, y1, x0, y0];
+      }
+      const dx = x1 - x0;
+      const dy = y1 - y0;
+      path += `m${pair(x0 - penX, y0 - penY)}`;
+      path += dx === 0 ? `v${dy}` : dy === 0 ? `h${dx}` : `${dx < 0 ? "" : " "}${pair(dx, dy)}`;
+      [penX, penY] = [x1, y1];
     };
     for (let i = 0; i <= steps; i++) {
       const [x, y, d] = at(i / steps);

@@ -1,0 +1,24 @@
+/* The turning pages of the spiral pad (PadPages.jsx), loaded with that chunk so the Home page
+   does not pay for them up front. --hinge, --hole and --sheet come from .studio-pad in
+   pages/Home.css; the back of a page and the shading, for each palette, are set here. */
+.studio-pad { --back: #22324f; --shade: #050a14; --cast-a: rgb(5 10 20 / .5); --cast-b: rgb(5 10 20 / .28); }
+.dark .studio-pad { --back: #efe6cc; --shade: #5a4818; --cast-a: rgb(90 72 24 / .32); --cast-b: rgb(90 72 24 / .16); }
+.pad-scene.is-turning { perspective: 2600px; perspective-origin: 50% 45%; transform-style: preserve-3d; }
+.pad-turn, .pad-leaf, .pad-strip { transform-style: preserve-3d; }
+.pad-turn { position: absolute; inset: 0; z-index: 1; pointer-events: none; user-select: none; }
+.pad-turn .studio-window { height: 100%; box-shadow: none; }
+.pad-turn > .studio-window { position: absolute; inset: 0; transform: translateZ(.5px); }
+.pad-leaf { position: absolute; inset: 0; transform: translateZ(calc(var(--lift) * 1.5px)); }
+.pad-strip { position: absolute; inset: 100% 0 auto; height: 100%; transform-origin: 50% 0; will-change: transform; }
+.pad-leaf > .pad-strip { top: 0; height: calc(100% / var(--strips)); transform-origin: 50% var(--hinge); }
+.pad-face { position: absolute; inset: 0; clip-path: inset(0 0 -1px); }
+.pad-front { backface-visibility: hidden; }
+.pad-back { transform: translateZ(-.6px); }
+.pad-slice, .pad-shade { position: absolute; inset: 0; }
+.pad-slice, .pad-slice.studio-window { height: calc(var(--strips) * 100%); top: calc(var(--strip) * -100%); }
+.pad-back .pad-slice { background: radial-gradient(circle at 50% var(--hinge), var(--hole) 3.6px, transparent 4.2px) 0 0 / calc(100% / 15) 60px repeat-x, var(--back); }
+.pad-shade { bottom: -1px; background: linear-gradient(var(--shade), transparent); opacity: 0; }
+.pad-shade-low { background: linear-gradient(transparent, var(--shade)); }
+.pad-leaf > .pad-strip > .pad-face > .pad-shade { border-radius: 14px 14px 0 0; }
+.pad-strip:not(:has(> .pad-strip)) .pad-shade { bottom: 0; border-radius: 0 0 14px 14px; }
+.pad-cast { position: absolute; inset: 0; border-radius: 14px; transform-origin: 50% 0; opacity: 0; background: linear-gradient(var(--cast-a), var(--cast-b) 70%, transparent); }

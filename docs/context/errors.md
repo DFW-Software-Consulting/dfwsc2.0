@@ -2,6 +2,13 @@
 
 Entries go newest first.
 
+## Docker front build is over a size budget that passed locally
+- Signature: `Build check failed: initial transfer of / is 146129 bytes, over its budget of 146000` in `docker build -f front/Dockerfile front` (CI `build` job).
+- Cause: `vite.config.js` reads env from the repo root. The Dockerfile sets `VITE_API_URL=/api/v1`; a checkout without a root `.env` builds the string `undefined` instead. The changed chunk hash ripples through the file names other chunks import, and brotli of the new names differs by a hundred bytes or so. The Node version is not the cause: the same variable gives byte-identical output outside Docker.
+- Fix: reproduce with `VITE_API_URL=/api/v1 npm run build` from `front/`, and keep more headroom than this swing. Home was trimmed (relative skyline paths, turning-page CSS in the lazy chunk, minified `theme-init.js`, no modulepreload polyfill).
+- Status: fixed
+- Date: 2027-01-01
+
 ## Vitest reports an uncaught 57P01 although every test passed
 - Signature: `Vitest caught 1 unhandled error` ... `Uncaught Exception: error: terminating connection due to administrator command` (`code: '57P01'`), originating in `payment-ledger-migration-0025.test.ts`. Intermittent.
 - Cause: `pg` `pool.end()` resolves before the server has closed the sessions. The teardown's `DROP DATABASE ... WITH (FORCE)` could then terminate one, and `pg-pool` emits that as `error` on a pool with no listener.
