@@ -145,18 +145,3 @@ export function MaskLine({ children }) {
     </>
   );
 }
-
-/** Re-plays a short slide/fade whenever `id` changes (tab content). `skipFirst` skips the first render. */
-export function Swap({ as = "div", id, skipFirst = false, ...props }) {
-  const [Tag, animated, ref] = useMotionTag(as, true);
-  if (!animated || skipFirst) return <Tag key={id} ref={ref} {...props} />;
-  return (
-    <Tag
-      key={id}
-      ref={ref}
-      {...props}
-      initial={{ opacity: 0, x: 14 }}
-      animate={{ opacity: 1, x: 0, transition: { duration: 0.4, ease: EASE } }}
-    />
-  );
-}

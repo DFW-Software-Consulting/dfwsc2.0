@@ -1,25 +1,24 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import Contact from "../components/Contact.jsx";
-import HeroBackdrop from "../components/HeroBackdrop.jsx";
 import {
   MaskLine,
   MotionRoot,
   Reveal,
   RevealGroup,
   RevealItem,
-  Swap,
 } from "../components/motion/Reveal.jsx";
 import {
-  LEAVE,
   PASS,
   ProcessGrid,
   ScrollFx,
   ScrollGroup,
   ScrollItem,
-  useSectionProgress,
 } from "../components/motion/ScrollFx.jsx";
 import { useSpotlight } from "../components/motion/useTilt.js";
+import { StillCity } from "../components/story/StorySkyline.jsx";
+import StoryStage from "../components/story/StoryStage.jsx";
+import WorkspacePad from "../components/WorkspacePad.jsx";
 import { scrollToSection } from "../utils/scrollToSection.js";
 import "../styles/studio.css";
 import "./Home.css";
@@ -103,19 +102,8 @@ const services = [
     "Keep improving with development support, hosting, and maintenance beyond the initial launch.",
   ],
 ];
-// Scroll-linked motion (see components/motion/ScrollFx.jsx). Hero progress 0..1 = hero scrolled out.
+// Scroll-linked motion (see components/motion/ScrollFx.jsx).
 const IN = [0, 1];
-const FADE_OUT = [
-  [0.6, 1],
-  [1, 0.35],
-];
-const HERO_TEXT = { y: [IN, [0, 90]], opacity: FADE_OUT };
-const HERO_CARD = {
-  y: [IN, [0, -80]],
-  scale: [IN, [1, 0.93]],
-  rotate: [IN, [0, 1.5]], // cancels the card's resting -1.5deg tilt
-  opacity: FADE_OUT,
-};
 const MISSION_HEADLINE = { y: [IN, [28, -28]] }; // PASS: identity when centered
 const CONTACT_IN = {
   scale: [IN, [0.94, 1]],
@@ -146,11 +134,7 @@ const twoDigits = (n) => String(n).padStart(2, "0");
 
 export default function Home() {
   const [active, setActive] = useState(0);
-  const [switched, setSwitched] = useState(false);
-  const workflow = workflows[active];
   const spotlight = useSpotlight();
-  const heroRef = useRef(null);
-  const heroProgress = useSectionProgress(heroRef, LEAVE);
   const location = useLocation();
   const navigate = useNavigate();
   useEffect(() => {
@@ -163,12 +147,14 @@ export default function Home() {
 
   return (
     <MotionRoot>
-      <div className="studio">
-        <section id="top" className="studio-hero" ref={heroRef}>
-          <HeroBackdrop progress={heroProgress} />
-          <div className="page-wrap studio-hero-grid">
-            <ScrollFx progress={heroProgress} fx={HERO_TEXT}>
-              <RevealGroup mount stagger={0.09}>
+      {/* data-story-stop marks the section a shape belongs to, data-story-slot the space it
+          floats in (components/story/). */}
+      <div className="studio studio-home" data-story-root="">
+        <section id="top" className="studio-hero">
+          <div className="page-wrap studio-hero-stage" data-story-stop="0">
+            <StoryStage />
+            <div className="studio-hero-text">
+              <RevealGroup mount stagger={0.09} className="studio-hero-lines">
                 <RevealItem as="p" className="studio-eyebrow">
                   <span className="studio-status" /> SMALL BUSINESS. BIG POSSIBILITIES.
                 </RevealItem>
@@ -195,13 +181,16 @@ export default function Home() {
                     Explore our services <span aria-hidden="true">↓</span>
                   </a>
                 </RevealItem>
+                <div className="story-slot story-slot-city" data-story-slot="0">
+                  <StillCity />
+                </div>
                 <RevealItem className="studio-hero-note">
                   <span>Based in Dallas–Fort Worth</span>
                   <span>Working with businesses everywhere</span>
                 </RevealItem>
               </RevealGroup>
-            </ScrollFx>
-            <ScrollFx progress={heroProgress} fx={HERO_CARD}>
+            </div>
+            <div className="studio-hero-card">
               <Reveal mount delay={0.25} y={20} className="studio-preview">
                 <div className="studio-preview-label">
                   <span className="studio-status" /> THE POSSIBILITIES, IN PRACTICE{" "}
@@ -209,73 +198,7 @@ export default function Home() {
                     {twoDigits(active + 1)} / {twoDigits(workflows.length)}
                   </span>
                 </div>
-                <div className="studio-window">
-                  <div className="studio-window-bar">
-                    <span className="studio-dots" aria-hidden="true">
-                      ● ● ●
-                    </span>
-                    <span>Your business workspace</span>
-                    <span aria-hidden="true">↗</span>
-                  </div>
-                  <div className="studio-workspace">
-                    <div className="studio-workspace-header">
-                      <div className="studio-monogram">W</div>
-                      <div>
-                        <strong>Good work starts here.</strong>
-                        <small>A little more connected. A lot more clear.</small>
-                      </div>
-                    </div>
-                    <fieldset className="studio-workflow-tabs" aria-label="Workflow examples">
-                      {workflows.map((item, index) => (
-                        <button
-                          type="button"
-                          key={item.name}
-                          aria-pressed={active === index}
-                          onClick={() => {
-                            setSwitched(true);
-                            setActive(index);
-                          }}
-                        >
-                          {item.name}
-                        </button>
-                      ))}
-                    </fieldset>
-                    <div className="studio-workflow-content">
-                      <p className="studio-mini-label">{workflow.eyebrow}</p>
-                      <h2 aria-live="polite">
-                        <Swap as="span" id={active} skipFirst={!switched} className="studio-line">
-                          {workflow.title}
-                        </Swap>
-                      </h2>
-                      <Swap id={active} skipFirst={!switched}>
-                        <p>{workflow.description}</p>
-                        <div className="studio-flow">
-                          {workflow.steps.map((step, index) => (
-                            <div key={step}>
-                              <span>{index + 1}</span>
-                              <small>{step}</small>
-                            </div>
-                          ))}
-                        </div>
-                        <div className="studio-task-list">
-                          {workflow.rows.map(([name, status], index) => (
-                            <div key={name}>
-                              <span className="studio-task-icon" aria-hidden="true">
-                                {index === 2 ? "✓" : "↗"}
-                              </span>
-                              <span>{name}</span>
-                              <small>{status}</small>
-                            </div>
-                          ))}
-                        </div>
-                      </Swap>
-                    </div>
-                    <div className="studio-window-footer">
-                      <span className="studio-status" /> Built around your workflow{" "}
-                      <span aria-hidden="true">✦</span>
-                    </div>
-                  </div>
-                </div>
+                <WorkspacePad workflows={workflows} active={active} onSelect={setActive} />
                 <div className="studio-preview-foot">
                   <p className="studio-preview-caption">
                     Interactive concept · Illustrative data, not a client dashboard
@@ -287,7 +210,7 @@ export default function Home() {
                   </div>
                 </div>
               </Reveal>
-            </ScrollFx>
+            </div>
           </div>
         </section>
         <div className="studio-promise-strip">
@@ -297,7 +220,7 @@ export default function Home() {
             <span>Your business. Your code.</span>
           </div>
         </div>
-        <section id="services" className="studio-section page-wrap">
+        <section id="services" className="studio-section page-wrap" data-story-stop="1">
           <Reveal className="studio-section-heading">
             <div>
               <p className="studio-eyebrow">WHAT WE CAN BUILD TOGETHER</p>
@@ -312,6 +235,7 @@ export default function Home() {
               your first website to the tools your team uses every day.
             </p>
           </Reveal>
+          <div className="story-slot story-slot-modules" data-story-slot="1" />
           <ScrollGroup className="studio-service-grid">
             {services.map(([number, title, category, description], index) => (
               <ScrollItem
@@ -333,7 +257,7 @@ export default function Home() {
             ))}
           </ScrollGroup>
         </section>
-        <section id="values" className="studio-band">
+        <section id="values" className="studio-band" data-story-stop="2">
           <div className="page-wrap">
             <Reveal className="studio-section-heading">
               <div>
@@ -349,10 +273,15 @@ export default function Home() {
                 support, we build a solution that fits how you work.
               </p>
             </Reveal>
+            <div className="story-slot story-slot-steps" data-story-slot="2" />
             <ProcessGrid steps={processSteps} />
           </div>
         </section>
-        <section id="mission" className="studio-section page-wrap studio-mission">
+        <section
+          id="mission"
+          className="studio-section page-wrap studio-mission"
+          data-story-stop="3"
+        >
           <Reveal>
             <p className="studio-eyebrow">OUR MISSION</p>
             <ScrollFx as="h2" offset={PASS} fx={MISSION_HEADLINE}>
@@ -371,8 +300,9 @@ export default function Home() {
               Meet the team behind our mission <span aria-hidden="true">↗</span>
             </Link>
           </Reveal>
+          <div className="story-slot story-slot-globe" data-story-slot="3" />
         </section>
-        <section id="contact" className="studio-contact studio-inverse">
+        <section id="contact" className="studio-contact studio-inverse" data-story-stop="4">
           <ScrollFx className="page-wrap" offset={CONTACT_OFFSET} fx={CONTACT_IN}>
             <div className="studio-contact-grid">
               <div className="studio-contact-copy">
@@ -395,6 +325,7 @@ export default function Home() {
                     (214) 326-0128
                   </a>
                 </div>
+                <div className="story-slot story-slot-logo" data-story-slot="4" />
               </div>
               <Contact />
             </div>

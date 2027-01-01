@@ -29,7 +29,7 @@ React 18 + Vite 8 + react-router-dom 7 in `front/`. Long guide: [docs/FRONTEND.m
 - Review dates describe the listing and its cited facts, not an endorsement. Leave pricing, tiers, payment-card rules, licenses and commercial-use terms undisplayed unless supported for the exact product and plan. Do not track searches or append their values to outbound links; these live in the visitor's shareable URL.
 
 ## Loading and errors
-- Route load: the `Suspense` spinner in `App.jsx`. Stale chunks after a deploy: `utils/preloadRecovery.js` and `ErrorBoundary` reload at most once per 30 s (tracked in `sessionStorage`).
+- Route load: the `Suspense` spinner in `App.jsx`. Stale chunks after a deploy: `utils/preloadRecovery.js` and `ErrorBoundary` reload at most once per 30 s (tracked in `sessionStorage`). Decorative chunks imported through `importDecoration` are exempt.
 - Admin lists take `isLoading` / `isError` into shared components in `components/admin/shared/` (`LoadingSpinner`, `ErrorMessage`).
 - Use `utils/logger.js`, not bare `console` (debug/info are dev-only; warn/error always emit).
 

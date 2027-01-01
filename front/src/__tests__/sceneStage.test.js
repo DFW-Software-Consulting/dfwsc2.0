@@ -57,7 +57,8 @@ beforeEach(() => {
     class {
       observe = vi.fn();
       disconnect = vi.fn();
-      constructor() {
+      constructor(callback) {
+        this.callback = callback;
         observers.theme = this;
       }
     }
@@ -72,11 +73,13 @@ beforeEach(() => {
       }
     }
   );
-  // Frames never run on their own; the tests only care which are scheduled or cancelled.
+  // Frames never run on their own; the tests care which are scheduled or cancelled, and
+  // run one by hand with runFrame().
   vi.stubGlobal(
     "requestAnimationFrame",
-    vi.fn(() => {
+    vi.fn((callback) => {
       raf.active.add(raf.next);
+      raf.callback = callback;
       return raf.next++;
     })
   );
@@ -95,6 +98,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
   host.remove();
 });
+
+const runFrame = (now) => {
+  raf.active.clear();
+  raf.callback(now);
+};
 
 const mount = () => mountStage(host, { fov: 40, setup: () => part });
 
@@ -162,6 +170,59 @@ describe("mountStage", () => {
     const unmount = mountStage(host, { fov: 40, onUnsupported, setup: () => part });
     renderer.instance.domElement.dispatchEvent(new Event("webglcontextlost", { cancelable: true }));
     expect(onUnsupported).toHaveBeenCalledTimes(1);
+    unmount();
+  });
+
+  it("passes real elapsed seconds to the scene, so speed does not depend on refresh rate", () => {
+    part.frame = vi.fn();
+    const unmount = mount();
+    runFrame(1000);
+    runFrame(1008);
+    runFrame(1040);
+    expect(part.frame.mock.calls.map(([, dt]) => dt)).toEqual([0, 0.008, 0.032]);
+    unmount();
+  });
+
+  it("rests when a scene returns false from frame, until invalidate asks for more", () => {
+    let invalidate;
+    part.frame = vi.fn(() => false);
+    const unmount = mountStage(host, {
+      fov: 40,
+      setup: (stage) => {
+        ({ invalidate } = stage);
+        return part;
+      },
+    });
+    runFrame(0);
+    expect(renderer.instance.render).toHaveBeenCalledTimes(1);
+    expect(raf.active.size).toBe(0);
+    invalidate();
+    invalidate();
+    expect(raf.active.size).toBe(1);
+
+    // A hidden tab wins over invalidate, and unmount leaves nothing behind.
+    setHidden(true);
+    invalidate();
+    expect(raf.active.size).toBe(0);
+    unmount();
+    setHidden(false);
+    invalidate();
+    expect(raf.active.size).toBe(0);
+  });
+
+  it("re-reads the theme only when the dark class really changed", () => {
+    part.applyTheme = vi.fn();
+    const unmount = mount();
+    expect(part.applyTheme).toHaveBeenCalledTimes(1);
+    const { classList } = document.documentElement;
+    classList.add("lenis-scrolling");
+    observers.theme.callback();
+    expect(part.applyTheme).toHaveBeenCalledTimes(1);
+    classList.add("dark");
+    observers.theme.callback();
+    expect(part.applyTheme).toHaveBeenCalledTimes(2);
+    expect(part.applyTheme.mock.lastCall[0].dark).toBe(true);
+    classList.remove("lenis-scrolling", "dark");
     unmount();
   });
 });

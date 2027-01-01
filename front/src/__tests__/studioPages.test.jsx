@@ -20,6 +20,18 @@ describe("Home", () => {
     }
   });
 
+  it("gives each shape of the 3D story one section and one space, in page order", () => {
+    renderWithProviders(<Home />);
+
+    const attribute = (name) =>
+      [...document.querySelectorAll(`[data-${name}]`)].map((el) => el.getAttribute(`data-${name}`));
+    expect(attribute("story-stop")).toEqual(["0", "1", "2", "3", "4"]);
+    expect(attribute("story-slot")).toEqual(["0", "1", "2", "3", "4"]);
+    // The workspace card belongs to the hero: it rises over the skyline, not a shape of its own.
+    const hero = document.querySelector('[data-story-stop="0"]');
+    expect(within(hero).getByRole("group", { name: "Workflow examples" })).toBeInTheDocument();
+  });
+
   it("renders the contact form inside the contact band", () => {
     renderWithProviders(<Home />);
 

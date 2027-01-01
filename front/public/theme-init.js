@@ -1,12 +1,11 @@
-// Blocking script (CSP forbids inline): sets the theme class on <html> before first paint so
-// dark-theme visitors never see the light prerendered page. Mirrors readTheme() in
-// src/contexts/ThemeContext.jsx: stored choice first, then the OS preference.
+// Sets the theme class on <html> before first paint (blocking, since CSP forbids inline), so
+// dark visitors never see the light page. Mirrors readTheme() in src/contexts/ThemeContext.jsx.
 (function () {
   var theme = null;
   try {
     theme = localStorage.getItem("theme");
   } catch (e) {
-    // Storage blocked: fall back to the OS preference.
+    // Storage blocked.
   }
   if (!theme) {
     try {
@@ -20,17 +19,17 @@
   root.classList.add(theme);
 })();
 
-// Stale-asset rescue. After a deploy a prerendered <link>/<script> under /assets/ can fail
-// (a 404 kept by a browser or CDN), and if the main bundle fails no app code runs at all.
-// This file is unhashed and always revalidated, so it is the one place that still runs.
-// error events on link/script do not bubble, hence the capture phase. Same guard key and
-// 30s window as src/utils/preloadRecovery.js: refetch bypassing the cache, reload once.
+// Stale-asset rescue: after a deploy a file under /assets/ can fail to load, and if it is the
+// main bundle only this unhashed file still runs. Refetch it past the cache and reload once,
+// under the same guard as src/utils/preloadRecovery.js. Decorative chunks are left alone.
+// Capture phase, because link and script errors do not bubble.
 window.addEventListener(
   "error",
   function (event) {
     var el = event.target;
     var url = el && (el.tagName === "SCRIPT" ? el.src : el.tagName === "LINK" ? el.href : "");
     if (!url || url.indexOf(location.origin + "/assets/") !== 0) return;
+    if (/(PadPages|StoryScene|sceneStage)-/.test(url)) return;
     try {
       var last = Number(sessionStorage.getItem("preload-reloaded-at")) || 0;
       if (Date.now() - last < 30000) return;
@@ -38,8 +37,7 @@ window.addEventListener(
     } catch (e) {
       return;
     }
-    // Tell the app (isRecovering() in src/utils/preloadRecovery.js) so its ErrorBoundary
-    // stays blank: this error reaches us before a lazy import() rejects.
+    // Keeps the app's ErrorBoundary blank (isRecovering()) until the reload.
     window.__dfwscRecovering = true;
     var reloaded = false;
     var reload = function () {
