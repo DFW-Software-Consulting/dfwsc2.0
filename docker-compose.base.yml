@@ -1,7 +1,7 @@
 services:
   # api and web take their image and command from docker-compose.dev.yml, which is
   # always used with this file. A `build:` here would tag a production build with
-  # the dev image name (node:24-alpine) and overwrite the official image locally.
+  # the dev image name (node:26-alpine) and overwrite the official image locally.
   api:
     env_file:
       - .env
