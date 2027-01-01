@@ -23,25 +23,23 @@ export function useSectionProgress(ref, offset = ENTER) {
   return useScroll({ target: ref, offset }).scrollYProgress;
 }
 
-// fx channels: { y, x, scale, rotate, opacity, lit }, each `[inputRange, outputRange]` over 0..1.
+// fx channels: { y, scale, opacity, lit }, each `[inputRange, outputRange]` over 0..1.
 function useFxStyle(progress, fx) {
   const y = useTransform(progress, fx.y?.[0] ?? IN, fx.y?.[1] ?? ZERO);
   const scale = useTransform(progress, fx.scale?.[0] ?? IN, fx.scale?.[1] ?? ONE);
-  const rotate = useTransform(progress, fx.rotate?.[0] ?? IN, fx.rotate?.[1] ?? ZERO);
   const opacity = useTransform(progress, fx.opacity?.[0] ?? IN, fx.opacity?.[1] ?? ONE);
   const lit = useTransform(progress, fx.lit?.[0] ?? IN, fx.lit?.[1] ?? IN);
   const style = {};
   if (fx.lit) style["--step-lit"] = lit;
   if (fx.y) style.y = y;
   if (fx.scale) style.scale = scale;
-  if (fx.rotate) style.rotate = rotate;
   if (fx.opacity) style.opacity = opacity;
   return style;
 }
 
 /**
  * Applies `fx` to its own element. Tracks its own position unless a shared `progress`
- * MotionValue is passed (e.g. the hero text and card share one).
+ * MotionValue is passed (e.g. one shared with a scene).
  */
 export function ScrollFx({ as = "div", progress, offset = ENTER, fx, ...props }) {
   const allowed = useMotionAllowed();

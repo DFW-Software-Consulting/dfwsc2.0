@@ -28,7 +28,7 @@ Marketing pages are rendered to static HTML during `vite build`; everything else
 ## What breaks prerender
 Server render has no `window`, `matchMedia`, WebGL, or storage. Guards in the code:
 - `utils/useIsClient.js` is false on the server and while hydrating; `components/motion/useMotionAllowed.js` builds on it so prerendered HTML is plain, visible markup.
-- three.js scenes (`HeroBackdrop`, `TeamScene`, `HeroScene`) load by dynamic import only on wide, motion-allowed, WebGL-capable clients after idle.
+- three.js scenes (`components/story/StoryScene.jsx` on Home, `TeamScene` on Team) load by dynamic import only on motion-allowed, WebGL-capable clients after idle (`useLazyScene`); Team also needs a wide screen.
 - Theme comes from `theme-init.js` before paint; `ThemeProvider` takes `hydrating`.
 - `lazyPage().preload()` runs before hydrate so Suspense does not fall back over server HTML. Prerender fails after 30 s if a lazy import never settles.
 

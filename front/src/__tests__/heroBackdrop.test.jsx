@@ -37,15 +37,17 @@ function mockEnvironment({ wide = true, reduced = false, webgl = true } = {}) {
 }
 
 // Fresh module graph per test, with the scene module mocked right before the import.
+// Uses the real Team loader unless a test passes its own.
 async function renderBackdrop(props = {}) {
-  vi.doMock("../components/HeroScene.jsx", () => {
+  vi.doMock("../components/TeamScene.jsx", () => {
     sceneLoaded();
     return { default: () => <canvas data-testid="scene" /> };
   });
-  ({ default: HeroBackdrop } = await import("../components/HeroBackdrop.jsx"));
+  const module = await import("../components/HeroBackdrop.jsx");
+  HeroBackdrop = module.default;
   let utils;
   await act(async () => {
-    utils = render(<HeroBackdrop {...props} />);
+    utils = render(<HeroBackdrop load={module.loadTerrain} {...props} />);
   });
   return utils;
 }
@@ -66,7 +68,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
-  vi.doUnmock("../components/HeroScene.jsx");
+  vi.doUnmock("../components/TeamScene.jsx");
   delete window.matchMedia;
   delete window.requestIdleCallback;
   delete window.cancelIdleCallback;
@@ -94,7 +96,7 @@ describe("HeroBackdrop", () => {
     expect(sceneLoaded).toHaveBeenCalledTimes(1);
   });
 
-  it("loads the scene from a custom loader instead of the Home nodes scene", async () => {
+  it("loads the scene from a custom loader", async () => {
     mockEnvironment();
     const { container } = await renderBackdrop({
       load: async () => () => <canvas data-testid="terrain" />,

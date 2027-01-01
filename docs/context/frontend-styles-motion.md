@@ -24,8 +24,12 @@ Rules and locations only. Detail and token tables: [docs/STYLES.md](../STYLES.md
 - Children of `Reveal` helpers below the fold remount once after hydration, so they must be stateless (no forms or embeds).
 
 ## three.js
-- `components/HeroBackdrop.jsx` loads scenes (`HeroScene.jsx`, `TeamScene.jsx`) by dynamic import, only at min-width 1024px, without reduced motion, with WebGL, after idle. The static glow fallback always renders.
-- `components/sceneStage.js` owns the renderer: DPR capped at 1.5, pauses when hidden or offscreen, full disposal. Import three only from lazy scene chunks; `vite.config.js` sets `chunkSizeWarningLimit` just above the HeroScene chunk.
+- `components/useLazyScene.js` gates every scene: dynamic import after idle, no reduced motion, WebGL present, optional media query and Save-Data. `HeroBackdrop.jsx` (Team, `TeamScene.jsx`) adds min-width 1024px; `story/StoryStage.jsx` (Home) runs on phones too. A static fallback always renders.
+- Home is one fixed canvas with five stops (0 skyline, 1 modules, 2 rings, 3 globe, 4 logo). Adding or moving a section means updating `data-story-stop` / `data-story-slot` in `Home.jsx`, and a shape in `story/shapes.js`; `studioPages.test.jsx` and `storyShapes.test.js` check the numbering.
+- The pinned hero is CSS sticky in `Home.css`. An `overflow: hidden` ancestor breaks it. The skyline holds until the hero's bottom edge reaches the bottom of the screen.
+- The workspace card is a spiral pad (`WorkspacePad.jsx`; the turning pages in `PadPages.jsx` + `padTurn.js` load after first paint to keep `/` in its size budget): one live page updates at once, inert copies turn over it and a timer removes them. `.studio-workflow-content` min-heights keep all tabs the same height; recheck them if the copy changes. Turning pages stay opaque: they sweep to 270 degrees and the real page hides them by 3D depth (`preserve-3d` on `.pad-scene`), so do not add a z-index or opacity trick that breaks that.
+- After editing `story/city.js` run `node scripts/build-skyline.mjs && npx biome check --write src/components/story/skylinePaths.js` from `front/` (the static SVG is generated from it).
+- `components/sceneStage.js` owns the renderer: DPR capped at 1.5, pauses when hidden or offscreen, full disposal. Import three only from lazy scene chunks; `vite.config.js` sets `chunkSizeWarningLimit` just above the shared three.js chunk.
 
 ## Rules and pitfalls
 - Reduced motion: gate JS motion on `useMotionAllowed` or `matchMedia("(prefers-reduced-motion: reduce)")`; gate CSS animation with `@media (prefers-reduced-motion: no-preference)` (`__tests__/pricingHeroCss.test.js` asserts this for Pricing).
