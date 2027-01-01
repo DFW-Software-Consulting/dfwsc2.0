@@ -17,8 +17,8 @@ make up                  # the dev stack uses stock images; nothing to build
 
 | Service | Source | Port | Notes |
 |---------|--------|------|-------|
-| `api` | `node:24-alpine` with `./backend` mounted | 4242 | Runs `npm install`, waits for `db`, runs `drizzle-kit migrate`, then `npm run dev` (nodemon + ts-node). A failed migration is logged and the API still starts. |
-| `web` | `node:24-alpine` with `./front` mounted | 5173 | Vite dev server. |
+| `api` | `node:26-alpine` with `./backend` mounted | 4242 | Runs `npm install`, waits for `db`, runs `drizzle-kit migrate`, then `npm run dev` (nodemon + ts-node). A failed migration is logged and the API still starts. |
+| `web` | `node:26-alpine` with `./front` mounted | 5173 | Vite dev server. |
 | `db` | `postgres:17` | 127.0.0.1:5432 | Volume `pgdata`. |
 | `redis` | `redis:7-alpine` | 127.0.0.1:6379 | Used only if `REDIS_URL` is set in `.env`; otherwise rate limiting is in-memory. |
 | `mailhog` | `mailhog/mailhog` | SMTP 1025, UI 8025 | The `.env.example` SMTP values point here. |
