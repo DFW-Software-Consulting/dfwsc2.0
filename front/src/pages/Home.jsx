@@ -16,6 +16,7 @@ import {
   ScrollItem,
 } from "../components/motion/ScrollFx.jsx";
 import { useSpotlight } from "../components/motion/useTilt.js";
+import { StillCity } from "../components/story/StorySkyline.jsx";
 import StoryStage from "../components/story/StoryStage.jsx";
 import WorkspacePad from "../components/WorkspacePad.jsx";
 import { scrollToSection } from "../utils/scrollToSection.js";
@@ -180,7 +181,9 @@ export default function Home() {
                     Explore our services <span aria-hidden="true">↓</span>
                   </a>
                 </RevealItem>
-                <div className="story-slot story-slot-city" data-story-slot="0" />
+                <div className="story-slot story-slot-city" data-story-slot="0">
+                  <StillCity />
+                </div>
                 <RevealItem className="studio-hero-note">
                   <span>Based in Dallas–Fort Worth</span>
                   <span>Working with businesses everywhere</span>

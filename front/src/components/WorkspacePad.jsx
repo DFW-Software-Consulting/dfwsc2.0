@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { importDecoration } from "../utils/preloadRecovery.js";
 import { useMotionAllowed } from "./motion/useMotionAllowed.js";
 
 // The workspace card in the Home hero: a pad bound with wire along its top edge. Picking a
@@ -91,7 +92,9 @@ export default function WorkspacePad({ workflows, active, onSelect }) {
   useEffect(() => {
     if (!allowed || !canAnimate()) return undefined;
     let mounted = true;
-    import("./PadPages.jsx").then((mod) => mounted && setPages(() => mod.default)).catch(() => {}); // Without it the tabs still work, just without the turn.
+    importDecoration(() => import("./PadPages.jsx"))
+      .then((mod) => mounted && setPages(() => mod.default))
+      .catch(() => {}); // Without it the tabs still work, just without the turn.
     return () => {
       mounted = false;
     };

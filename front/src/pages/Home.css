@@ -13,16 +13,18 @@
 /* The still skyline, on the same spot as the live one (see place() in StoryScene.jsx; --s
    is one model unit). It waits as a faint blueprint while the scene loads, then the live
    city is built over it. When the scene is not coming it is the finished picture. */
-.story-skyline { --s: min(6vh, 3.55vw); position: sticky; top: 81px; height: var(--screen); opacity: .34; transition: opacity 1.2s ease; }
+.story-skyline { --s: min(6vh, 3.55vw); position: sticky; top: 81px; height: var(--screen); }
+.story-skyline::before, .story-slot-city::before { content: ""; height: calc(13 * var(--s)); background: radial-gradient(ellipse 50% 50% at 58% 72%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 70%), radial-gradient(ellipse 50% 70% at 58% 72%, var(--hero-glow), transparent 78%); }
 .story-skyline::before, .story-skyline svg { position: absolute; width: calc(21.5 * var(--s)); left: calc(50% + 24.5vw - 12.5 * var(--s)); top: calc(78.5vh - 81px - 9.6 * var(--s)); }
-.story-skyline::before { content: ""; height: calc(13 * var(--s)); background: radial-gradient(ellipse 50% 50% at 58% 72%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 70%), radial-gradient(ellipse 50% 70% at 58% 72%, var(--hero-glow), transparent 78%); }
-.story-skyline svg { display: block; height: auto; overflow: visible; fill: none; stroke-linejoin: round;
-  -webkit-mask-image: linear-gradient(90deg, transparent, black 30%, black 90%, transparent); mask-image: linear-gradient(90deg, transparent, black 30%, black 90%, transparent); }
-.story-stage[data-scene="3d"] .story-skyline { opacity: 0; }
-.story-stage[data-fallback] .story-skyline { opacity: 1; }
-@media (prefers-reduced-motion: reduce) { .story-stage .story-skyline { opacity: 1; } }
+.story-skyline svg, .still-city { display: block; height: auto; overflow: visible; fill: none; stroke-linejoin: round;
+  mask-image: linear-gradient(90deg, transparent var(--edge, 0%), black calc(var(--edge, 0%) + 30%), black 90%, transparent); }
+/* Faint while loading, gone under the live city, full when no scene is coming. */
+.story-skyline, .still-city, .story-slot-city::before { opacity: var(--sky-show, .34); transition: opacity 1.2s ease; }
+[data-scene="3d"], [data-scene="3d"] ~ * { --sky-show: 0; }
+[data-fallback], [data-fallback] ~ * { --sky-show: 1; }
+@media (prefers-reduced-motion: reduce) { .studio-hero-stage { --sky-show: 1; } }
 /* Side by side (reduced motion, very short windows): the city stands below both columns. */
-@media (min-width: 1001px) and (prefers-reduced-motion: reduce), (min-width: 1001px) and (max-height: 689px) {
+@media (min-width: 1001px) and (prefers-reduced-motion: reduce), (min-width: 1001px) and (max-height: 719px) {
   .story-skyline { --s: min(3vw, 34px); position: absolute; inset: auto 0 0; height: 0; }
   .story-skyline::before, .story-skyline svg { left: calc(50% - 11.5 * var(--s)); top: auto; bottom: calc(-2.6 * var(--s)); }
 }
@@ -30,6 +32,8 @@
 .sky-near { fill: color-mix(in srgb, var(--cta-bg) 9%, var(--bg-card)); }
 .sky-windows { opacity: .34; }
 #sky-windows path { fill: var(--accent); }
+/* The slot's copy paints with these two even while the drawing that holds them is hidden. */
+#sky-windows path, #sky-water rect { visibility: visible; }
 .sky-line { stroke: var(--link); stroke-width: 1.1; }
 .sky-thin { stroke: var(--link); stroke-width: .7; opacity: .6; }
 .sky-arch { stroke: var(--text-main); stroke-width: 2.4; opacity: .85; }
@@ -69,11 +73,14 @@
 .studio-hero .studio-preview-caption { margin: 0; align-self: center; }
 /* Two columns with motion: the copy and the skyline stay put while the card rides up the
    right-hand side with the scroll. Plain sticky positioning, so scrolling stays native. */
-@media (min-width: 1001px) and (min-height: 690px) and (prefers-reduced-motion: no-preference) {
+@media (min-width: 1001px) and (min-height: 720px) and (prefers-reduced-motion: no-preference) {
   .studio-hero-stage { align-items: start; padding-block: 0; }
   .studio-hero-text { position: sticky; top: 81px; min-height: var(--screen); display: flex; align-items: center; }
   .studio-hero-text::before { inset-block: 0; -webkit-mask-image: none; mask-image: none; }
   .studio-hero-card { margin-top: var(--screen); padding-block: 24px 40px; }
+  /* Here the still city stands beside the copy: it only starts to show right of the text
+     column, which ends 32px left of the middle of the screen. */
+  .story-skyline svg { --edge: calc(12.5 * var(--s) - 24.5vw - 32px); }
 }
 /* Large enough for the whole card: it settles beside the copy for a while (the padding on
    the stage), then everything leaves together. Smaller screens let it scroll past in full. */
@@ -216,17 +223,17 @@
   .studio-hero-text::before { display: none; }
   .studio-hero-card { max-width: 620px; margin-inline: auto; }
   .studio-hero-lines { display: flex; flex-direction: column; flex: 1; }
-  .story-slot-city { display: block; flex: 1 0 clamp(216px, 24vh, 420px); }
-  /* In the page flow, in the space the city slot keeps under the links (the copy above it
-     is about the same height on every phone and tablet). */
-  .story-skyline { --s: min(6.85vw, max(216px, 100vh - 680px) / 9.7); --sky-top: 474px; position: absolute; inset: 0 0 auto; }
-  .story-skyline::before, .story-skyline svg { left: calc(50% + 2vw - 12.5 * var(--s)); top: var(--sky-top); }
+  /* The still city is drawn in the slot itself, sized to it and standing where the live one
+     does, so it never reaches the links above or the note below. The stage's copy is only
+     hidden, not removed: the slot's drawing refers to it. */
+  .story-slot-city { display: block; position: relative; flex: 1 0 clamp(216px, 24vh, 420px); container-type: size; clip-path: inset(0 -100vw); }
+  .story-skyline { position: absolute; inset: 0 0 auto; visibility: hidden; }
+  .story-slot-city::before, .still-city { --s: min(6.85vw, 100cqh / 10.2); position: absolute; width: calc(21.5 * var(--s)); left: calc(50% + 2vw - 12.5 * var(--s)); top: calc(100% - 10.9 * var(--s)); }
   .studio-hero .studio-hero-note { align-self: flex-start; margin: 14px 0 0 -12px; padding: 6px 12px; border-radius: 8px; background: color-mix(in srgb, var(--bg-main) 86%, transparent); }
   .studio-service-grid { grid-template-columns: repeat(2, 1fr); }
   .studio-workspace { padding: 18px; }
 }
 @media (max-width: 760px) {
-  .story-skyline { --s: min(6.85vw, clamp(216px, 24vh, 420px) / 9.7); --sky-top: 507px; }
   .studio-hero .studio-eyebrow { margin-bottom: 20px; }
   .studio-hero .studio-intro { margin-top: 20px; }
   .studio-hero .studio-hero-copy { margin-top: 12px; line-height: 1.65; }

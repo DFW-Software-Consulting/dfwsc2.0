@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   extractAssetUrl,
   handlePreloadError,
+  importDecoration,
   isChunkLoadError,
   startRecovery,
 } from "../utils/preloadRecovery";
@@ -73,6 +74,28 @@ describe("recovery", () => {
       "https://dfwsc.com/assets/Demos-abc123.js",
       expect.objectContaining({ cache: "reload" })
     );
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves a failed decoration to its caller, and recovers the next real failure", async () => {
+    const raise = () => {
+      const event = new Event("vite:preloadError", { cancelable: true });
+      event.payload = new TypeError("Importing a module script failed.");
+      handlePreloadError(event);
+      return event;
+    };
+    let decoration;
+    await expect(
+      importDecoration(async () => {
+        decoration = raise();
+        throw decoration.payload;
+      })
+    ).rejects.toThrow("Importing a module script failed.");
+    expect(decoration.defaultPrevented).toBe(false);
+    expect(reload).not.toHaveBeenCalled();
+
+    expect(raise().defaultPrevented).toBe(true);
+    await flush();
     expect(reload).toHaveBeenCalledTimes(1);
   });
 

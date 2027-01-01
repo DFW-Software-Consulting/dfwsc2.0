@@ -1,3 +1,4 @@
+import { importDecoration } from "../../utils/preloadRecovery.js";
 import { useLazyScene } from "../useLazyScene.js";
 import StorySkyline from "./StorySkyline.jsx";
 
@@ -5,10 +6,12 @@ import StorySkyline from "./StorySkyline.jsx";
 // prerendered HTML; the three.js world (StoryScene) loads on top of it when it can, on
 // phones too. Both sit behind the content and are purely decorative.
 //
-// Lives in the hero, so the still skyline scrolls with it. Never put it inside a Reveal or
+// Lives in the hero, so the still skyline scrolls with it. (Up to 1000px wide it is drawn in
+// the hero's city slot instead, by StillCity.) Never put it inside a Reveal or
 // any transformed element: the canvas is fixed to the screen and that would break it.
 
-const loadStory = () => import("./StoryScene.jsx").then((mod) => mod.default);
+const loadStory = () =>
+  importDecoration(() => import("./StoryScene.jsx")).then((mod) => mod.default);
 
 export default function StoryStage() {
   const { Scene, drop, settled } = useLazyScene({ load: loadStory, respectSaveData: true });

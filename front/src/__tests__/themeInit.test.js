@@ -144,6 +144,19 @@ describe("public/theme-init.js", () => {
       expect(fetchMock).not.toHaveBeenCalled();
     });
 
+    it("leaves the decorative chunks alone, and still rescues every other one", () => {
+      setup();
+      const assets = `${window.location.origin}/assets`;
+      for (const name of ["PadPages", "StoryScene", "sceneStage"]) {
+        listener(failing(`<link rel="modulepreload" href="${assets}/${name}-a1_b-2.js">`));
+      }
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(sessionStorage.getItem("preload-reloaded-at")).toBeNull();
+      listener(failing(`<link rel="modulepreload" href="${assets}/Home-a.js">`));
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      delete window.__dfwscRecovering;
+    });
+
     it("recovers at most once per 30s (shared guard key)", () => {
       setup();
       const url = `${window.location.origin}/assets/a.js`;

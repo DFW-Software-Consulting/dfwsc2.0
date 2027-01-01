@@ -100,7 +100,7 @@ describe("stepWatchdog", () => {
 
   it("steps down one level at a time and stops at the last", () => {
     const state = createWatchdog();
-    const levels = run(state, 40, 20000);
+    const levels = run(state, 70, 20000);
     expect([...new Set(levels)]).toEqual([0, 1, 2, 3]);
   });
 
@@ -110,6 +110,29 @@ describe("stepWatchdog", () => {
     stepWatchdog(state, 300);
     run(state, 8, 4000);
     expect(state.level).toBe(0);
+  });
+
+  it("treats a steady 30fps cap as one step of detail, never a freeze", () => {
+    const state = createWatchdog();
+    const levels = run(state, 33.4, 120000);
+    expect([...new Set(levels)]).toEqual([0, 1]);
+  });
+
+  it("ignores one long gap, such as a tab switch or a stall", () => {
+    for (const cadence of [16.7, 33.4]) {
+      const state = createWatchdog();
+      run(state, cadence, 10000);
+      const before = state.level;
+      stepWatchdog(state, 3000);
+      run(state, cadence, 10000);
+      expect(state.level).toBe(before);
+    }
+  });
+
+  it("still freezes a device that only manages a few frames a second", () => {
+    const state = createWatchdog();
+    run(state, 400, 20000);
+    expect(state.level).toBe(3);
   });
 
   it("never goes back up once the frames are fast again", () => {

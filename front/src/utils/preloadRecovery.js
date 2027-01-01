@@ -76,7 +76,21 @@ export function startRecovery(error) {
   return true;
 }
 
+let decorations = 0;
+
+// For a chunk the page is complete without (a scene, the turning pad pages): if it fails,
+// the caller's catch handles it and nothing reloads. Counted rather than matched by URL,
+// because Safari's message carries none. A page chunk that fails meanwhile still reaches
+// the ErrorBoundary, which recovers it.
+export function importDecoration(load) {
+  decorations += 1;
+  return load().finally(() => {
+    decorations -= 1;
+  });
+}
+
 export function handlePreloadError(event) {
+  if (decorations > 0) return;
   // Only suppress the error when we recover; otherwise let the real one propagate.
   if (startRecovery(event.payload)) event.preventDefault();
 }

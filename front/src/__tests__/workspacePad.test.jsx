@@ -156,8 +156,9 @@ describe("page turn", () => {
   it("never fades the page itself: it is paper, not glass", () => {
     for (const direction of ["forward", "back"]) {
       for (let i = 0; i < STRIPS; i += 1) {
-        const opacities = (stripFrames(i, direction).face ?? []).map((frame) => frame.opacity);
-        expect(opacities.filter((opacity) => opacity !== 1)).toEqual([]);
+        const { strip } = stripFrames(i, direction);
+        expect(strip.length).toBeGreaterThan(1);
+        for (const frame of strip) expect(frame).not.toHaveProperty("opacity");
       }
     }
   });

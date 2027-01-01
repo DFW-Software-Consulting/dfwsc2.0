@@ -42,23 +42,34 @@ export function storyAt(scroll, { first, list }) {
   return value;
 }
 
-const SLOW_FRAME_MS = 24;
+// The average frame time each level puts up with before dropping to the next: 24 ms costs
+// sharpness, 40 ms half the points, and only under about 18 fps does the scene freeze. So a
+// browser that caps frames at 30 fps (low power modes) loses one step and no more.
+const SLOW_FRAME_MS = [24, 40, 55];
+// A single frame longer than this is a gap (a stall, a tab switch), not the frame rate.
+const GAP_MS = 250;
 const WINDOW_MS = 2000;
 /** 0 full quality, 1 one pixel per CSS pixel, 2 half the points, 3 moves on scroll only. */
 export const LAST_LEVEL = 3;
 
-export const createWatchdog = () => ({ level: 0, ms: 0, frames: 0 });
+export const createWatchdog = () => ({ level: 0, ms: 0, frames: 0, gap: false });
 
 /**
- * Counts one frame. After two seconds that average over 24 ms the level drops by one; it
- * never rises again, so the picture cannot flicker between qualities. Updates `state` in
+ * Counts one frame. After two seconds that average too slow for the current level, the level
+ * drops by one; it never rises again, so the picture cannot flicker between qualities. A long
+ * frame on its own is ignored; several in a row count, as GAP_MS each. Updates `state` in
  * place because it runs every frame.
  */
 export function stepWatchdog(state, frameMs) {
-  state.ms += frameMs;
+  const long = frameMs > GAP_MS;
+  const alone = long && !state.gap;
+  state.gap = long;
+  if (alone) return state;
+  state.ms += Math.min(frameMs, GAP_MS);
   state.frames += 1;
   if (state.ms < WINDOW_MS) return state;
-  if (state.ms / state.frames > SLOW_FRAME_MS && state.level < LAST_LEVEL) state.level += 1;
+  // There is no entry for the last level, so nothing is slower than it.
+  if (state.ms / state.frames > SLOW_FRAME_MS[state.level]) state.level += 1;
   state.ms = 0;
   state.frames = 0;
   return state;
